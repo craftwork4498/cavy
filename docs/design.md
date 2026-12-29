@@ -47,10 +47,10 @@ Planned workspace:
 
 | Crate | Contents | Depends on |
 |-------|----------|------------|
-| `cv-core` | Data model, validation, migrations, Typst generation, share codec, zip | No browser or Typst crates, so tests are fast |
-| `cv-render` | A Typst `World` over in-memory files; SVG and PDF export | `typst`, `typst-layout`, `typst-svg`, `typst-pdf` |
-| `cv-worker` | Worker entry point around `cv-render` | `cv-render` |
-| `cv-web` | The Leptos app | `cv-core` |
+| `cavy-core` | Data model, validation, migrations, Typst generation, share codec, zip | No browser or Typst crates, so tests are fast |
+| `cavy-render` | A Typst `World` over in-memory files; SVG and PDF export | `typst`, `typst-layout`, `typst-svg`, `typst-pdf` |
+| `cavy-worker` | Worker entry point around `cavy-render` | `cavy-render` |
+| `cavy-web` | The Leptos app | `cavy-core` |
 
 `template/` will hold the design files (`cv.typ`, `letter.typ`), fonts and
 licences, copied from the existing shareable CV template. This repo then
@@ -95,7 +95,7 @@ Illustrative shape:
 
 ```json
 {
-  "format": "cv-gen",
+  "format": "cavy",
   "version": 1,
   "name": "Sam Taylor",
   "contact": ["sam.taylor@example.com", "Exampleton, England"],
@@ -153,7 +153,7 @@ People who want to edit the Typst can take the zip.
 **PDF.** The main button. Named after the person, for example
 `Sam-Taylor-CV.pdf`.
 
-**JSON.** Downloads `Sam-Taylor.cv.json`. Import accepts it by file picker or
+**JSON.** Downloads `Sam-Taylor.cavy.json`. Import accepts it by file picker or
 drag and drop, and asks before replacing existing work.
 
 **Zip.** A complete project with the same layout as the current template:
@@ -224,7 +224,7 @@ flags wrongly. Its effect on download size has not been measured.
 
 ## Open questions
 
-1. **Name and domain.** `cv-gen` is a working title. Settle this before release,
-   since share links depend on the address. Without a custom domain the site is
-   served under `/<repo name>/`, so asset and share URLs must allow for a base
-   path.
+1. **Domain.** The name is Cavy: a small animal with "CV" hidden in it. By default
+   the site is `craftwork4498.github.io/cavy/`, so asset and share URLs must
+   allow for a base path. Decide before release whether to use a custom domain,
+   since share links depend on the address.

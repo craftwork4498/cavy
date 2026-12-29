@@ -1,4 +1,4 @@
-# Development environment for cv-gen. See AGENTS.md.
+# Development environment for cavy. See AGENTS.md.
 #
 # Versions are pinned here only: there is no rust-toolchain.toml.
 

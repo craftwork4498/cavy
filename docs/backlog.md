@@ -21,7 +21,7 @@ in [design.md](design.md).
 - [ ] Example CV (Sam Taylor) as JSON, equivalent to the template
 - [ ] Parser for the Markdown subset, and Typst escaping, with property tests
 - [ ] Generate `main.typ` and `content/*.typ` for all four section kinds
-- [ ] `cv-render`: in-memory `World`, SVG pages and PDF
+- [ ] `cavy-render`: in-memory `World`, SVG pages and PDF
 - [ ] Parity test against the original template's PDF text
 
 **Done when** a native test turns the example JSON into the same CV as today's
@@ -55,7 +55,8 @@ template.
 
 ## M4: First release (MVP)
 
-- [ ] Decide the name and domain (open question in the design)
+- [x] Choose a name
+- [ ] Decide whether to use a custom domain (open question in the design)
 - [ ] Strict Content Security Policy, with no third-party requests
 - [ ] Accessibility pass: keyboard, screen reader and contrast
 - [ ] Test in Firefox, Chrome and Safari, including mobile

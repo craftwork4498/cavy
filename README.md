@@ -1,7 +1,9 @@
-# cv-gen
+# Cavy
 
 Make a good-looking CV in your browser: fill in a form, watch the CV update as
 you type, and download the PDF. No account, and your data stays on your device.
+
+A cavy is a guinea pig, and there is a CV hidden in the name.
 
 > **Status: early development.** The design and tooling are in place, but there
 > is no app to use yet. See the [backlog](docs/backlog.md) for progress.

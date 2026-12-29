@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents (and people) working on cv-gen.
+Guidance for AI coding agents (and people) working on Cavy.
 
 ## What this project is
 
