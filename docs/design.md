@@ -330,7 +330,32 @@ The policy is left out of `mise run web`, whose reload script it would block.
 Rust, is Apache-2.0 licensed and runs locally, so CV text still never leaves the
 browser. It should load on demand in its own worker, default to British English,
 and offer a personal dictionary: CVs are full of names and jargon that a checker
-flags wrongly. Its effect on download size has not been measured.
+flags wrongly.
+
+Measured on 29 December 2026 with a throwaway build of `harper-core` 3.2.0, in Node on
+the owner's laptop:
+
+| Measure | Result |
+|---------|--------|
+| Extra download, only when turned on | 7.5 MB raw, 2.5 MB gzip |
+| Starting it | 0.8 to 1.4 s |
+| Checking a full two-page CV | 0.5 s the first time, 75 ms after |
+| Checking one field | under 3 ms |
+| Memory | 156 MB at first, 268 MB after a CV |
+| Extra build time | 47 s |
+| Planted mistakes found | 9 of 15 |
+| Flags in the prose of a real CV | 24, none a real mistake |
+| The same after filtering | 1, also wrong |
+
+So size and speed are fine, and wrong flags are the real cost. The filter skips
+acronyms, mixed-case words, words with digits, initials, and capitalised words in
+mid-sentence. It also drops four fussy style rules. It found the same 9 mistakes, but
+misses a misspelt name. The memory comes on top of Typst's and is untested on phones.
+British English accepts `-ize` as well as `-ise`.
+
+Browsers already check spelling in the larger text boxes, for free. What Harper adds
+is some grammar, the same results in every browser, and a list of problems to work
+through.
 
 ## Address
 

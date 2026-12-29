@@ -75,8 +75,9 @@ template.
 ## M5: After the MVP
 
 - [x] Cover letters
-- [ ] Spelling and grammar checking with Harper: measure its size, then add it
-      with British English and a personal dictionary
+- [x] Measure what Harper would cost (see the design)
+- [ ] Spelling and grammar checking with Harper: off until asked for, on prose only,
+      with the filter in the design, British English and a personal dictionary
 - [ ] Read-only view of the generated Typst files
 
 ## Later
