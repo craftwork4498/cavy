@@ -13,3 +13,6 @@ miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 base64 = "0.23"
 # Files are stored uncompressed, which avoids another compressor in the wasm.
 zip = { version = "9", default-features = false }
+
+[dev-dependencies]
+roxmltree = "0.21"

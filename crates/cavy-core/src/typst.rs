@@ -203,9 +203,7 @@ fn body(body: &Body, id: &str) -> Option<String> {
 }
 
 fn employer(e: &Employer, id: &str, out: &mut String) {
-    let shown = |(_, r): &(usize, &Role)| {
-        !r.hidden && !(blank(&r.title) && blank(&r.from) && r.bullets.iter().all(|b| blank(b)))
-    };
+    let shown = |(_, r): &(usize, &Role)| !r.hidden && !r.is_empty();
     let roles: Vec<_> = e.roles.iter().enumerate().filter(shown).collect();
     let company = content(&format!("{id}-company"), &e.company);
     if roles.is_empty() {
@@ -233,8 +231,7 @@ fn employer(e: &Employer, id: &str, out: &mut String) {
 }
 
 fn entry(e: &Entry, id: &str, out: &mut String) {
-    let empty = [&e.title, &e.organisation, &e.from, &e.until, &e.note].iter().all(|s| blank(s));
-    if empty && e.bullets.iter().all(|b| blank(b)) {
+    if e.is_empty() {
         return;
     }
     let title = content(&format!("{id}-title"), &e.title);

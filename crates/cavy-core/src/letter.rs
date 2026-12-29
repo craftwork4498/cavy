@@ -231,6 +231,10 @@ impl Doc for Letter {
         crate::typst::letter_files(self, today)
     }
 
+    fn docx(&self, today: &str) -> Vec<u8> {
+        crate::docx::letter(self, today)
+    }
+
     fn export_name(&self) -> String {
         let name = file_stem(&self.name, "My");
         match self.company.trim() {

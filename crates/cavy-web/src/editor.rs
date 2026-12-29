@@ -12,6 +12,7 @@ use crate::app::{Action, App, Notice, save_as_file, theme_button};
 use crate::browser::*;
 use crate::dialogs::{modal, share_dialog};
 use crate::documents::{duplicate, title_or};
+use crate::engine::Engine;
 use crate::follow::{Follow, Spot, focus, show_marked, spot_of};
 use crate::form::form;
 use crate::letter::letter_form;
@@ -111,7 +112,8 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
     engine.reset();
     let store = Store::new(Target::Document(id.clone()), title, doc);
     let sharing = RwSignal::new(false);
-    let unfinished = RwSignal::new(vec![]);
+    let unfinished = RwSignal::new(None);
+    let export = move |format| store.doc.with_untracked(|doc| export(engine, doc, format));
     let show_preview = RwSignal::new(false);
 
     let at = RwSignal::new(None);
@@ -157,7 +159,7 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
 
     let keys = window_event_listener(leptos::ev::keydown, move |e: KeyboardEvent| {
         if sharing.get_untracked()
-            || !unfinished.with_untracked(Vec::is_empty)
+            || unfinished.with_untracked(Option::is_some)
             || e.alt_key()
             || !(e.ctrl_key() || e.meta_key())
         {
@@ -217,19 +219,41 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
         </main>
         {move || sharing.get().then(|| D::share(store, sharing))}
         {move || {
-            let left = unfinished.get();
-            (!left.is_empty()).then(|| modal("Your letter isn't finished", move || unfinished.set(vec![]), view! {
-                <p>"These prompts would appear in the PDF as they are:"</p>
+            unfinished.get().map(|Unfinished { left, format }| modal("Your letter isn't finished", move || unfinished.set(None), view! {
+                <p>"These prompts would appear in the letter as they are:"</p>
                 <ul class="left">{left.into_iter().map(|p| view! { <li>{p}</li> }).collect_view()}</ul>
                 <div class="row end">
                     <button type="button" class="subtle" on:click=move |_| {
-                        unfinished.set(vec![]);
-                        store.doc.with_untracked(|d| engine.download_pdf(d));
+                        unfinished.set(None);
+                        export(format);
                     }>"Download anyway"</button>
-                    <button type="button" class="primary" on:click=move |_| unfinished.set(vec![])>"Keep editing"</button>
+                    <button type="button" class="primary" on:click=move |_| unfinished.set(None)>"Keep editing"</button>
                 </div>
             }))
         }}
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Format {
+    Pdf,
+    Word,
+}
+
+/// A download that is waiting for a second thought, and why.
+#[derive(Clone)]
+struct Unfinished {
+    left: Vec<String>,
+    format: Format,
+}
+
+fn export(engine: Engine, doc: &impl Doc, format: Format) {
+    match format {
+        Format::Pdf => engine.download_pdf(doc),
+        Format::Word => {
+            const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            download(&format!("{}.docx", doc.export_name()), &doc.docx(&today()), DOCX);
+        }
     }
 }
 
@@ -238,7 +262,7 @@ fn toolbar<D: Editable>(
     store: Store<D>,
     id: String,
     sharing: RwSignal<bool>,
-    unfinished: RwSignal<Vec<String>>,
+    unfinished: RwSignal<Option<Unfinished>>,
 ) -> impl IntoView {
     let save_file =
         move || store.doc.with_untracked(|cv| save_as_file(&store.title.get_untracked(), &cv.to_json_pretty()));
@@ -255,6 +279,16 @@ fn toolbar<D: Editable>(
                 }
             }
             download(&format!("{}.zip", doc.export_name()), &project::zip(&doc, &today(), &fonts), "application/zip");
+        });
+    };
+    let try_export = move |format| {
+        store.doc.with_untracked(|doc| {
+            let left = doc.unfinished();
+            if left.is_empty() {
+                export(app.engine, doc, format);
+            } else {
+                unfinished.set(Some(Unfinished { left, format }));
+            }
         });
     };
     let item = |label: &'static str, action: Box<dyn Fn()>| {
@@ -279,6 +313,8 @@ fn toolbar<D: Editable>(
                 <div class="menu-items">
                     {D::menu(app, store)}
                     {item("Duplicate", Box::new(move || app.open_new(duplicate(&id))))}
+                    <button type="button" title="For editing. The layout is simpler than the PDF."
+                        on:click=move |_| { close_menus(None); try_export(Format::Word); }>"Download for Word (.docx)"</button>
                     {item("Save as a Cavy file", Box::new(save_file))}
                     {item("Download Typst project (zip)", Box::new(save_zip))}
                     <hr />
@@ -288,10 +324,7 @@ fn toolbar<D: Editable>(
             {D::CAN_SHARE.then(|| view! {
                 <button type="button" class="subtle" on:click=move |_| sharing.set(true)>"Share"</button>
             })}
-            {pdf_button(app.engine, move || store.doc.with_untracked(|doc| {
-                let left = doc.unfinished();
-                if left.is_empty() { app.engine.download_pdf(doc) } else { unfinished.set(left) }
-            }))}
+            {pdf_button(app.engine, move || try_export(Format::Pdf))}
         </header>
     }
 }

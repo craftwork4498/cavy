@@ -25,6 +25,7 @@ a general Typst editor (typst.app already does that well).
 | Saved format | Versioned JSON | Easy to inspect, and serde does the work |
 | Several documents | One `localStorage` entry each, no index | Nothing to fall out of step, and two tabs can't overwrite a shared list |
 | Share link | Compressed JSON in the URL fragment | Needs no storage, and the server never sees it |
+| Word export | Our own small writer, with its own simple layout | Typst can't write Word files, and a converter would be a large download |
 | Link passwords | PBKDF2 and AES-GCM from the browser's Web Crypto | Well tested, and adds nothing to the download |
 
 The main alternative was TypeScript with typst.ts. Its UI libraries are more
@@ -227,6 +228,23 @@ People who want to edit the Typst can take the zip.
 
 **PDF.** The main button. Named after the person, for example
 `Sam-Taylor-CV.pdf` or `Sam-Taylor-Cover-Letter-Acme.pdf`.
+
+**Word.** In the File menu, for employers and agencies that insist on an editable
+file. `docx.rs` in `cavy-core` writes it from the same data, without Typst.
+
+- It is a second layout, so it won't match the PDF exactly, and pages may break in
+  other places. The menu says it is simpler. It is never used for the preview,
+  which must stay the same document as the PDF.
+- It uses Word's own headings, lists and tab stops, and no tables or text boxes. That
+  makes it easy to edit, and easy to read for software that sorts CVs. So skills
+  are always a line per category, whatever columns the CV uses.
+- The font is Calibri, because Word files don't carry our fonts and nearly every
+  copy of Word has it. Others substitute Carlito, which has the same widths.
+- Word calls a whole file damaged over one bad character, so characters XML can't
+  hold are dropped, and links are percent-encoded.
+- There is no Word import. Cavy files are for coming back.
+- It adds about 10 KB, compressed, to the first download.
+- Checked against Word's published schema and in LibreOffice. Not yet in Word itself.
 
 **JSON.** Downloads a file named after the document, such as
 `Engineer-CV.cavy.json`. Import, by file picker or drag and drop, always adds a

@@ -123,6 +123,13 @@ async function pdfText(page) {
   return execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" });
 }
 
+// A Word file's paragraphs, one per line, with tabs before the dates.
+async function wordText(path) {
+  const xml = execFileSync("unzip", ["-p", path, "word/document.xml"], { encoding: "utf8" });
+  const text = xml.replace(/<w:tab\/>/g, "\t").replace(/<w:br\/>|<\/w:p>/g, "\n").replace(/<[^>]*>/g, "");
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+}
+
 const tests = {
   async "start from the example and download a PDF"() {
     const page = await open();
@@ -286,6 +293,19 @@ const tests = {
     execFileSync("typst", ["compile", "--ignore-system-fonts", "--font-path", "fonts", "main.typ", "CV.pdf"], { cwd: dir });
     const text = execFileSync("pdftotext", ["-layout", join(dir, "CV.pdf"), "-"], { encoding: "utf8" });
     assert.equal(text, await pdfText(page));
+  },
+
+  async "download for Word"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    await page.locator("#name").fill('Ada <b> & "Example"');
+    // It doesn't need Typst, so there is no wait for the preview.
+    const path = await download(page, () => file(page, "Download for Word"));
+    assert.match(path, /CV\.docx$/);
+    const text = await wordText(path);
+    for (const part of ['Ada <b> & "Example"\n', "Employment\n", "Senior Software Engineer\tApr 2024 – Present\n", "Languages: Rust, Go,"]) {
+      assert.ok(text.includes(part), `${part} is missing from:\n${text}`);
+    }
   },
 
   async "a share link opens read-only and can be copied"() {
@@ -458,6 +478,12 @@ const tests = {
     await page.getByText("Your letter isn't finished").waitFor();
     await page.screenshot({ path: join(shots, "letter-unfinished.png") });
     await page.getByRole("button", { name: "Keep editing" }).click();
+    // The warning remembers which download it was for.
+    await file(page, "Download for Word");
+    await page.getByText("Your letter isn't finished").waitFor();
+    const draft = await download(page, () => page.getByRole("button", { name: "Download anyway" }).click());
+    assert.match(draft, /Ada-Example-Cover-Letter-Acme-Co\.docx$/);
+    assert.match(await wordText(draft), /Dear Ms Smith,\n/);
     await page.locator("#body").fill("I would like the [job title] role at [company].\n\nThank you, *really*.");
     await page.locator(".prompts li").first().waitFor({ state: "detached" });
     const path = await download(page, () => page.locator("#download-pdf").click());

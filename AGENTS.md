@@ -5,7 +5,7 @@ Guidance for AI coding agents (and people) working on Cavy.
 ## What this project is
 
 A static website where people fill in a form, watch their CV or cover letter update live, and
-take it away as a PDF, a JSON file, a share link or a zip of Typst sources. They
+take it away as a PDF, a Word file, a JSON file, a share link or a zip of Typst sources. They
 can keep several documents.
 There is no server: Typst runs in the browser as wasm.
 
@@ -19,7 +19,7 @@ It is not a release, but version 1 of the file and link formats is frozen.
 
 | Path | What |
 |------|------|
-| `crates/cavy-core` | Data model, Markdown subset, Typst generator, share codec, zip. No browser code |
+| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
 | `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `follow.rs` links the form and the preview |
@@ -33,7 +33,8 @@ It is not a release, but version 1 of the file and link formats is frozen.
    never put CV data in a URL path or query string. Share links use the
    fragment (`#`), which browsers do not send to the server.
 2. **One pipeline.** The preview, the PDF and the zip all come from the same
-   generated Typst files. Never add a second renderer for the preview.
+   generated Typst files. Never add a second renderer for the preview. The Word
+   export is separate and simpler, and is only ever a download.
 3. **User text is data, not code.** Everything typed into the form is escaped
    before it reaches Typst. Share links and JSON files are untrusted input.
 4. **Old files keep opening.** Never change `crates/cavy-core/tests/fixtures/`. A new
@@ -94,6 +95,8 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
 - **Field ids are shared.** `typst.rs` in `cavy-core` names fields by their id in the
   form, such as `s0-e1-title`. Change both together, and pass text to the design with
   `content`, not `string`, or clicks on it won't find its field.
+- **A new field needs adding to the Word export too.** `docx.rs` doesn't use the Typst
+  files, so nothing fails if it is left out.
 - **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and
   `template/mise.toml` together.
 - **Anything parsing user text must be linear.** A share link can contain up to

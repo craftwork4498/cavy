@@ -280,6 +280,9 @@ pub trait Doc: Clone + PartialEq + Serialize + Send + Sync + 'static {
     /// The Typst project. `today` is the date to put on a letter without one.
     fn typst_files(&self, today: &str) -> Vec<File>;
 
+    /// An editable copy for Word, laid out more simply than the PDF.
+    fn docx(&self, today: &str) -> Vec<u8>;
+
     /// What to call its PDF, without the extension.
     fn export_name(&self) -> String;
 
@@ -323,6 +326,10 @@ impl Doc for Cv {
         crate::typst::files(self)
     }
 
+    fn docx(&self, _: &str) -> Vec<u8> {
+        crate::docx::cv(self)
+    }
+
     fn export_name(&self) -> String {
         format!("{}-CV", file_stem(&self.name, "My"))
     }
@@ -337,6 +344,20 @@ impl Employer {
 impl Role {
     pub fn blank() -> Role {
         Role { until: PRESENT.into(), bullets: vec![String::new()], ..Default::default() }
+    }
+
+    /// Whether there is nothing worth showing. The end date alone isn't, as new
+    /// roles have one.
+    pub(crate) fn is_empty(&self) -> bool {
+        [&self.title, &self.from].into_iter().chain(&self.bullets).all(|s| s.trim().is_empty())
+    }
+}
+
+impl Entry {
+    /// Whether there is nothing to show.
+    pub(crate) fn is_empty(&self) -> bool {
+        let fields = [&self.title, &self.organisation, &self.from, &self.until, &self.note];
+        fields.into_iter().chain(&self.bullets).all(|s| s.trim().is_empty())
     }
 }
 
