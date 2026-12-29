@@ -1,0 +1,19 @@
+{
+  "format": "cavy-letter",
+  "version": 1,
+  "name": "Sam Taylor",
+  "contact": [
+    "sam.taylor@example.com",
+    "+44 7700 900123",
+    "Exampleton, England"
+  ],
+  "company": "Acme & Co",
+  "job_title": "Engineer",
+  "reference": "ABC/123",
+  "recipient": "Ms Jane Smith",
+  "address": "1 Example Road\nExampleton",
+  "date": "15 January 2030",
+  "greeting": "Dear Jane,",
+  "closing": "Kind regards,",
+  "body": "I would like the [job title] role at [company].\n\n[Why you]"
+}

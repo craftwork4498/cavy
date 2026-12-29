@@ -3,4 +3,8 @@
 typ = "typ"
 
 [files]
-extend-exclude = ["*.svg", "template/fonts/"]
+extend-exclude = [
+  "crates/cavy-core/tests/fixtures/*/link*.txt",
+  "*.svg",
+  "template/fonts/",
+]

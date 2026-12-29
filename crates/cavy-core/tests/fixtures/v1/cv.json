@@ -1,0 +1,104 @@
+{
+  "format": "cavy",
+  "version": 1,
+  "name": "Sam Taylor",
+  "contact": [
+    "sam.taylor@example.com",
+    "+44 7700 900123",
+    "Exampleton, England"
+  ],
+  "profile": "Engineer with **ten years** of *research* and a [website](https://example.com).",
+  "sections": [
+    {
+      "title": "Employment",
+      "kind": "employment",
+      "employers": [
+        {
+          "company": "Northwind Example Systems Ltd",
+          "roles": [
+            {
+              "title": "Lead Engineer",
+              "from": "2024-04",
+              "until": "present",
+              "bullets": [
+                "Led a team of five.",
+                "Wrote C# & C++, for $5 a_b."
+              ]
+            },
+            {
+              "title": "Engineer",
+              "from": "2022",
+              "until": "2024-04",
+              "hidden": true,
+              "bullets": [
+                "Hidden role."
+              ]
+            }
+          ]
+        },
+        {
+          "company": "Placeholder Ltd",
+          "hidden": true,
+          "roles": [
+            {
+              "title": "Intern",
+              "from": "Summer 2019"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Education",
+      "page_break": true,
+      "kind": "entries",
+      "entries": [
+        {
+          "title": "MSc Computer Science",
+          "organisation": "University of Exampleton",
+          "from": "2018-09",
+          "until": "2019-09",
+          "note": "Distinction",
+          "bullets": [
+            "Thesis on caches."
+          ]
+        },
+        {
+          "title": "Fire Marshal",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "title": "Skills",
+      "kind": "skills",
+      "skills": [
+        {
+          "label": "Languages",
+          "items": "Rust, Go"
+        },
+        {
+          "label": "Tools",
+          "items": "Git"
+        }
+      ],
+      "columns": 2
+    },
+    {
+      "title": "More skills",
+      "kind": "skills",
+      "skills": [
+        {
+          "label": "Spoken",
+          "items": "English, Zoë's French"
+        }
+      ]
+    },
+    {
+      "title": "Interests",
+      "hidden": true,
+      "kind": "text",
+      "text": "Bouldering.\n\nBaking."
+    }
+  ]
+}
