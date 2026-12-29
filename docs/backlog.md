@@ -52,7 +52,7 @@ template.
 - [x] Share dialog: privacy note, option to omit contact details, length warning
 - [x] Zip export with README, fonts, licences and `cv.json`
 - [x] Test that an exported zip builds with the Typst CLI
-- [ ] Check by hand that an exported zip works on typst.app
+- [x] Check by hand that an exported zip works on typst.app
 
 ## M4: First release (MVP)
 
