@@ -1,0 +1,34 @@
+# Development environment for cv-gen. See AGENTS.md.
+#
+# Versions are pinned here only: there is no rust-toolchain.toml.
+
+[tools]
+rust = { version = "1.101.0", targets = "wasm32-unknown-unknown", components = "clippy,rustfmt" }
+# Reference compiler for tests. Keep in step with the `typst` crates.
+typst = "0.15.1"
+prek = "0.6.2"
+taplo = "0.10.0"
+typos = "1.53.0"
+# NOTE: plain `trunk` in the mise registry is a different tool (trunk.io);
+# we want the Rust WASM bundler.
+"github:trunk-rs/trunk" = "0.22.3"
+
+[tasks.setup]
+description = "Install the git hooks (run once after cloning)"
+run = "prek install --install-hooks"
+
+[tasks.fmt]
+description = "Format Rust and TOML sources"
+run = ["cargo fmt --all", "taplo fmt"]
+
+[tasks.lint]
+description = "Clippy, warnings are errors"
+run = "cargo clippy --workspace --all-targets -- -D warnings"
+
+[tasks.test]
+description = "Run all tests"
+run = "cargo test --workspace"
+
+[tasks.check]
+description = "Run every git hook, including the pre-push ones, on all files"
+run = ["prek run --all-files", "prek run --all-files --hook-stage pre-push"]

@@ -1,0 +1,8 @@
+/target
+dist/
+/_site
+
+# Personal CVs exported while testing. Fixtures use the fictional Sam Taylor.
+*.cv.json
+*.pdf
+*.zip

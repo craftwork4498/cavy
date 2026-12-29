@@ -1,0 +1,85 @@
+# Git hooks, managed by prek (https://prek.j178.dev). Install: `mise run setup`.
+#:schema https://www.schemastore.org/prek.json
+
+default_install_hook_types = ["pre-commit", "pre-push"]
+# Hooks run on commit unless they set their own stages.
+default_stages = ["pre-commit"]
+
+# --- Built-in hygiene hooks -------------------------------------------------
+[[repos]]
+repo = "builtin"
+
+[[repos.hooks]]
+id = "trailing-whitespace"
+
+[[repos.hooks]]
+id = "end-of-file-fixer"
+
+[[repos.hooks]]
+id = "mixed-line-ending"
+
+[[repos.hooks]]
+id = "check-merge-conflict"
+
+[[repos.hooks]]
+id = "check-case-conflict"
+
+[[repos.hooks]]
+id = "check-toml"
+
+[[repos.hooks]]
+id = "check-yaml"
+
+[[repos.hooks]]
+id = "check-json"
+
+[[repos.hooks]]
+id = "detect-private-key"
+
+[[repos.hooks]]
+id = "check-added-large-files"
+args = ["--maxkb=1024"]
+
+# --- Project hooks (tools come from mise) -----------------------------------
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "typos"
+name = "typos"
+language = "system"
+entry = "typos --force-exclude"
+types = ["text"]
+
+[[repos.hooks]]
+id = "cargo-fmt"
+name = "cargo fmt"
+language = "system"
+entry = "cargo fmt --all -- --check"
+types = ["rust"]
+pass_filenames = false
+
+[[repos.hooks]]
+id = "taplo-fmt"
+name = "taplo fmt"
+language = "system"
+entry = "taplo fmt --check"
+types = ["toml"]
+
+[[repos.hooks]]
+id = "cargo-clippy"
+name = "cargo clippy"
+language = "system"
+entry = "mise run lint"
+types_or = ["rust", "toml"]
+pass_filenames = false
+
+# Slower checks run on push.
+[[repos.hooks]]
+id = "cargo-test"
+name = "cargo test"
+language = "system"
+entry = "mise run test"
+types_or = ["rust", "toml"]
+pass_filenames = false
+stages = ["pre-push"]
