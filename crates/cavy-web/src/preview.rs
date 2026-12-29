@@ -9,7 +9,7 @@ pub fn preview(engine: Engine) -> impl IntoView {
     let state = move || match engine.status.get() {
         Status::Failed => view! {
             <p class="problem" role="alert">
-                "The preview couldn't load. Check your connection and reload the page. Your CV is still saved."
+                "The preview couldn't load. Check your connection and reload the page. Your work is still saved."
             </p>
         }
         .into_any(),
@@ -30,22 +30,22 @@ pub fn preview(engine: Engine) -> impl IntoView {
     view! {
         <div class="preview-bar">{state}</div>
         {move || engine.error.get().map(|e| view! {
-            <p class="problem" role="alert">"The preview is out of date, because the CV couldn't be laid out: " {e}</p>
+            <p class="problem" role="alert">"The preview is out of date, because it couldn't be laid out: " {e}</p>
         })}
         <div class="pages">
             <For each=move || 0..count.get() key=|i| *i let:i>
-                <img class="page" alt=move || format!("Your CV, page {} of {}", i + 1, count.get())
+                <img class="page" alt=move || format!("Page {} of {}", i + 1, count.get())
                     src=move || engine.pages.with(|p| p.get(i).cloned()) />
             </For>
         </div>
     }
 }
 
-pub fn pdf_button(engine: Engine, get: impl Fn() -> cavy_core::Cv + 'static) -> impl IntoView {
+pub fn pdf_button(engine: Engine, download: impl Fn() + 'static) -> impl IntoView {
     view! {
         <button type="button" class="primary" id="download-pdf"
             disabled=move || engine.pdf.with(Option::is_some) || engine.status.get() == Status::Failed
-            on:click=move |_| engine.download_pdf(&get())>
+            on:click=move |_| download()>
             {move || if engine.pdf.with(Option::is_some) { "Making PDF…" } else { "Download PDF" }}
         </button>
     }

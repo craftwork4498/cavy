@@ -6,9 +6,9 @@ typst = "0.15.1"
 TYPST_FONT_PATHS = "{{config_root}}/fonts"
 
 [tasks.build]
-description = "Build the CV (CV.pdf)"
-run = "typst compile main.typ CV.pdf"
+description = "Build the PDF (main.pdf)"
+run = "typst compile main.typ"
 
 [tasks.watch]
-description = "Rebuild the CV on save"
-run = "typst watch main.typ CV.pdf"
+description = "Rebuild on save"
+run = "typst watch main.typ"

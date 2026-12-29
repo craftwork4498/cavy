@@ -62,6 +62,15 @@ pub async fn fetch(url: &str) -> Result<Vec<u8>, JsValue> {
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
 }
 
+/// The date as written on a letter: "29 December 2026".
+pub fn today() -> String {
+    let options = js_sys::Object::new();
+    for (key, value) in [("day", "numeric"), ("month", "long"), ("year", "numeric")] {
+        let _ = js_sys::Reflect::set(&options, &key.into(), &value.into());
+    }
+    js_sys::Date::new_0().to_locale_date_string("en-GB", &options).into()
+}
+
 /// When something was edited, briefly: "today, 14:05" or "3 December".
 pub fn when(ms: f64) -> String {
     let (then, now) = (js_sys::Date::new(&ms.into()), js_sys::Date::new_0());

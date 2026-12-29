@@ -3,19 +3,77 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::model::{Cv, Details, LoadError, VERSION};
+use crate::letter::{self, Letter};
+use crate::model::{self, Cv, Details, Doc, LoadError, VERSION};
 
 const BACKUP_FORMAT: &str = "cavy-backup";
 
-/// A document in the library: a CV and what we know about it.
+/// Any kind of document. Its name here is also its key in stored documents.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Content {
+    Cv(Cv),
+    Letter(Letter),
+}
+
+/// Do the same to either kind.
+macro_rules! either {
+    ($content:expr, $doc:ident => $do:expr) => {
+        match $content {
+            Content::Cv($doc) => $do,
+            Content::Letter($doc) => $do,
+        }
+    };
+}
+
+impl Content {
+    /// Read a saved file of either kind.
+    pub fn from_json(json: &str) -> Result<Content, LoadError> {
+        Content::from_value(serde_json::from_str(json).map_err(|_| LoadError::NotCavy)?)
+    }
+
+    fn from_value(json: Value) -> Result<Content, LoadError> {
+        let is_letter = json["format"] == letter::FORMAT;
+        if !is_letter && json["format"] != model::FORMAT {
+            return Err(LoadError::NotCavy);
+        }
+        if json["version"].as_u64().ok_or(LoadError::NotCavy)? > u64::from(VERSION) {
+            return Err(LoadError::TooNew);
+        }
+        Ok(if is_letter { Content::Letter(Letter::from_value(json)?) } else { Content::Cv(Cv::from_value(json)?) })
+    }
+
+    pub fn details(&self) -> Details {
+        either!(self, d => d.details())
+    }
+
+    pub fn set_details(&mut self, details: Details) {
+        either!(self, d => d.set_details(details))
+    }
+
+    pub fn own_details(&self) -> bool {
+        either!(self, d => d.own_details())
+    }
+
+    pub fn set_own_details(&mut self, own: bool) {
+        either!(self, d => d.set_own_details(own))
+    }
+
+    pub fn to_json_pretty(&self) -> String {
+        either!(self, d => d.to_json_pretty())
+    }
+}
+
+/// A document in the library: its content and what we know about it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Document {
-    /// What its owner calls it. Not part of the CV, so it is never shared.
+    /// What its owner calls it. Not part of the content, so it is never shared.
     pub title: String,
     /// Milliseconds since 1970.
     pub edited: f64,
-    pub own_details: bool,
-    pub cv: Cv,
+    own_details: bool,
+    #[serde(flatten)]
+    pub content: Content,
 }
 
 #[derive(Deserialize)]
@@ -26,20 +84,21 @@ struct RawDocument {
     edited: f64,
     #[serde(default)]
     own_details: bool,
+    #[serde(alias = "letter")]
     cv: Value,
 }
 
 impl RawDocument {
     fn read(self) -> Result<Document, LoadError> {
-        let mut cv = Cv::from_value(self.cv)?;
-        cv.own_details = self.own_details;
-        Ok(Document::new(self.title, self.edited, cv))
+        let mut content = Content::from_value(self.cv)?;
+        content.set_own_details(self.own_details);
+        Ok(Document::new(self.title, self.edited, content))
     }
 }
 
 impl Document {
-    pub fn new(title: String, edited: f64, cv: Cv) -> Document {
-        Document { title, edited, own_details: cv.own_details, cv }
+    pub fn new(title: String, edited: f64, content: Content) -> Document {
+        Document { title, edited, own_details: content.own_details(), content }
     }
 
     pub fn from_json(json: &str) -> Result<Document, LoadError> {
@@ -114,7 +173,11 @@ mod tests {
     use super::*;
 
     fn document(own_details: bool) -> Document {
-        Document::new("Engineer CV".into(), 1.8e12, Cv { own_details, ..Cv::example() })
+        Document::new("Engineer CV".into(), 1.8e12, Cv { own_details, ..Cv::example() }.into_content())
+    }
+
+    fn letter() -> Document {
+        Document::new("Acme".into(), 1.8e12, Letter { own_details: true, ..Letter::starter() }.into_content())
     }
 
     #[test]
@@ -122,6 +185,7 @@ mod tests {
         for own in [true, false] {
             assert_eq!(Document::from_json(&document(own).to_json()), Ok(document(own)));
         }
+        assert_eq!(Document::from_json(&letter().to_json()), Ok(letter()));
         assert_eq!(Document::from_json("{}"), Err(LoadError::NotCavy));
         let newer = document(true).to_json().replace("\"version\":1", "\"version\":9");
         assert_eq!(Document::from_json(&newer), Err(LoadError::TooNew));
@@ -129,7 +193,7 @@ mod tests {
 
     #[test]
     fn backups_round_trip() {
-        let backup = Backup::new(Cv::example().details(), vec![document(true), document(false)]);
+        let backup = Backup::new(Cv::example().details(), vec![document(true), letter(), document(false)]);
         let json = backup.to_json_pretty();
         assert_eq!(Backup::from_json(&json), Ok(backup));
         assert!(!Backup::is_backup(&Cv::example().to_json()));
@@ -138,8 +202,17 @@ mod tests {
     }
 
     #[test]
+    fn files_of_either_kind_open() {
+        for content in [Cv::example().into_content(), Letter::starter().into_content()] {
+            assert_eq!(Content::from_json(&content.to_json_pretty()), Ok(content));
+        }
+        assert_eq!(Content::from_json(r#"{"format":"cavy-letter","version":9}"#), Err(LoadError::TooNew));
+        assert_eq!(Content::from_json(r#"{"format":"other","version":1}"#), Err(LoadError::NotCavy));
+    }
+
+    #[test]
     fn files_leave_out_what_belongs_to_the_library() {
-        let json = document(true).cv.to_json();
+        let json = document(true).content.to_json_pretty();
         assert!(!json.contains("own_details") && !json.contains("Engineer CV"));
     }
 

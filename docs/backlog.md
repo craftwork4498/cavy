@@ -62,7 +62,7 @@ template.
 - [ ] Strict Content Security Policy, with no third-party requests
 - [ ] Accessibility pass: keyboard, screen reader and contrast
 - [ ] Test in Firefox, Chrome and Safari, including mobile
-- [ ] Freeze schema version 1 and share codec version 1 with fixtures
+- [ ] Freeze schema version 1, for CVs and letters, and share codec version 1 with fixtures
 - [ ] Privacy note in the app
 - [x] Show a warning when a document is changed in another tab
 - [x] Several documents, with shared details that each can override
@@ -70,7 +70,7 @@ template.
 
 ## M5: After the MVP
 
-- [ ] Cover letters (next; see the design)
+- [x] Cover letters
 - [ ] Spelling and grammar checking with Harper: measure its size, then add it
       with British English and a personal dictionary
 - [ ] Read-only view of the generated Typst files

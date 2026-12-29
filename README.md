@@ -1,7 +1,7 @@
 # Cavy
 
-Make a good-looking CV in your browser: fill in a form, watch the CV update as
-you type, and download the PDF. No account, and your data stays on your device.
+Make a good-looking CV and cover letter in your browser: fill in a form, watch
+the page update as you type, and download the PDF. No account, and your data stays on your device.
 
 A cavy is a guinea pig, and there is a CV hidden in the name.
 
@@ -15,14 +15,15 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
   preview is the same document as the PDF.
 - **Several CVs.** Tailor one to each job. They share your name and contact
   details, unless you give one its own.
-- **Save and reopen.** Save a CV as a file, or back up everything at once.
-- **Share with a link.** The CV is stored in the link itself, not on a server.
+- **Cover letters.** They match your CV and start with prompts to replace. Cavy
+  tells you if any are left.
+- **Save and reopen.** Save a document as a file, or back up everything at once.
+- **Share a CV with a link.** It is stored in the link itself, not on a server.
   Anyone who has the link can read it.
 - **Take the source.** Download a zip of Typst files to edit on typst.app or
   build on your own computer.
 
-Cover letters, and spelling and grammar checking, are planned after the first
-release.
+Spelling and grammar checking is planned after the first release.
 
 ## Development
 
@@ -48,4 +49,4 @@ Run `mise tasks` to list the other commands.
 
 ## Licence
 
-[MIT](LICENSE). The CVs you make are yours, with no credit needed.
+[MIT](LICENSE). The CVs and letters you make are yours, with no credit needed.

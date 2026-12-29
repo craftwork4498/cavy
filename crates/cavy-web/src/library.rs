@@ -4,7 +4,7 @@
 //! out of step, or for two tabs to overwrite.
 
 use cavy_core::library::unique_title;
-use cavy_core::{Backup, Cv, Details, Document};
+use cavy_core::{Backup, Content, Cv, Details, Doc, Document};
 use leptos::prelude::window;
 
 use crate::browser::*;
@@ -42,10 +42,10 @@ pub fn list() -> Vec<Item> {
 /// A document ready to edit or export, with the shared details filled in.
 pub fn open(id: &str) -> Option<Document> {
     let mut document = Document::from_json(&load(&key(id))?).ok()?;
-    if !document.own_details
+    if !document.content.own_details()
         && let Some(details) = details()
     {
-        document.cv.set_details(details);
+        document.content.set_details(details);
     }
     Some(document)
 }
@@ -55,10 +55,10 @@ pub fn put(id: &str, document: &Document) -> bool {
 }
 
 /// Add a document under a free title, and return its id.
-pub fn add(title: &str, cv: Cv) -> Option<String> {
+pub fn add(title: &str, content: Content) -> Option<String> {
     let taken: Vec<String> = list().into_iter().filter_map(|i| Some(i.document?.title)).collect();
     let id = format!("{:x}{:04x}", now_ms() as u64, (js_sys::Math::random() * 65536.0) as u32);
-    put(&id, &Document::new(unique_title(title, &taken), now_ms(), cv)).then_some(id)
+    put(&id, &Document::new(unique_title(title, &taken), now_ms(), content)).then_some(id)
 }
 
 /// Remove a document, returning its stored form for [`restore`].
@@ -85,22 +85,22 @@ pub fn save_details(details: &Details) {
     }
 }
 
-/// A new CV that follows the shared details.
-pub fn with_details(mut cv: Cv) -> Cv {
+/// A new document that follows the shared details.
+pub fn with_details<D: Doc>(mut doc: D) -> D {
     if let Some(details) = details() {
-        cv.set_details(details);
+        doc.set_details(details);
     }
-    cv
+    doc
 }
 
-/// Add a CV from a file. It keeps its own details if they differ from the
+/// Add a document from a file. It keeps its own details if they differ from the
 /// shared ones; the first file opened in a new browser provides them.
-pub fn import(title: &str, mut cv: Cv) -> Option<String> {
+pub fn import(title: &str, mut content: Content) -> Option<String> {
     match details() {
-        Some(shared) => cv.own_details = shared != cv.details(),
-        None => save_details(&cv.details()),
+        Some(shared) => content.set_own_details(shared != content.details()),
+        None => save_details(&content.details()),
     }
-    add(title, cv)
+    add(title, content)
 }
 
 pub fn backup() -> Backup {
@@ -118,13 +118,16 @@ pub fn restore_backup(backup: Backup) -> Option<usize> {
     let shared = details();
     let mut added = 0;
     for mut document in backup.documents {
-        if mine.iter().any(|m| m.title == document.title && m.cv.to_json() == document.cv.to_json()) {
+        if mine
+            .iter()
+            .any(|m| m.title == document.title && m.content.to_json_pretty() == document.content.to_json_pretty())
+        {
             continue;
         }
-        if shared.as_ref().is_some_and(|s| *s != document.cv.details()) {
-            document.cv.own_details = true;
+        if shared.as_ref().is_some_and(|s| *s != document.content.details()) {
+            document.content.set_own_details(true);
         }
-        add(&document.title, document.cv)?;
+        add(&document.title, document.content)?;
         added += 1;
     }
     Some(added)
@@ -148,7 +151,7 @@ pub fn migrate() {
     let moved = match Cv::from_json(&json) {
         Ok(cv) => {
             save_details(&cv.details());
-            add("My CV", cv).is_some()
+            add("My CV", cv.into_content()).is_some()
         }
         // Keep it, in case a later version can read it.
         Err(_) => save("cavy.cv.unreadable", &json),

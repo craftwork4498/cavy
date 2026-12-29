@@ -2,11 +2,15 @@
 
 use std::fmt::Write;
 
+use crate::letter::Letter;
 use crate::markup::{one_line, string, to_typst};
 use crate::model::*;
 
 /// The design, shared by every CV.
 pub const DESIGN: &str = include_str!("../../../template/cv.typ");
+
+/// The layout of cover letters, which builds on [`DESIGN`].
+pub const LETTER_DESIGN: &str = include_str!("../../../template/letter.typ");
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct File {
@@ -17,17 +21,7 @@ pub struct File {
 /// All the Typst files for a CV. The first is `main.typ`.
 pub fn files(cv: &Cv) -> Vec<File> {
     let mut main = String::from("#import \"cv.typ\"\n\n#show: cv.conf.with(\n");
-    let _ = writeln!(main, "  name: {},", string(&cv.name));
-    let contact: Vec<_> = cv.contact.iter().filter(|c| !blank(c)).collect();
-    if !contact.is_empty() {
-        main.push_str("  contact: (");
-        for c in contact {
-            let _ = write!(main, "{}, ", string(c));
-        }
-        // The trailing comma keeps a single item a list.
-        main.truncate(main.len() - 1);
-        main.push_str("),\n");
-    }
+    details(&cv.name, &cv.contact, &mut main);
     if !blank(&cv.profile) {
         let _ = writeln!(main, "  profile: [{}],", to_typst(&cv.profile));
     }
@@ -50,6 +44,57 @@ pub fn files(cv: &Cv) -> Vec<File> {
     }
     out.insert(0, File { path: "main.typ".into(), text: main });
     out.insert(1, File { path: "cv.typ".into(), text: DESIGN.into() });
+    out
+}
+
+/// The name and contact arguments of either design.
+fn details(name: &str, contact: &[String], out: &mut String) {
+    let _ = writeln!(out, "  name: {},", string(name));
+    let contact: Vec<String> = contact.iter().filter(|c| !blank(c)).cloned().collect();
+    if !contact.is_empty() {
+        let _ = writeln!(out, "  contact: {},", list(contact.into_iter()));
+    }
+}
+
+/// A list of strings, on one line.
+fn list(items: impl Iterator<Item = String>) -> String {
+    // The trailing comma keeps a single item a list.
+    let items: String = items.map(|i| string(&i) + ", ").collect();
+    format!("({})", items.trim_end())
+}
+
+/// All the Typst files for a letter. The first is `main.typ`.
+pub fn letter_files(letter: &Letter, today: &str) -> Vec<File> {
+    let mut main = String::from("#import \"letter.typ\"\n\n#show: letter.conf.with(\n");
+    details(&letter.name, &letter.contact, &mut main);
+    let recipient = [letter.recipient.as_str(), &letter.company].into_iter().chain(letter.address.lines());
+    let recipient = recipient.filter(|l| !blank(l)).map(str::to_owned);
+    let date = if blank(&letter.date) { today } else { &letter.date };
+    let _ = writeln!(main, "  recipient: {},", list(recipient));
+    let _ = writeln!(main, "  date: {},", string(date));
+    let _ = writeln!(main, "  subject: {},", string(&letter.subject()));
+    let _ = writeln!(main, "  salutation: {},", string(&letter.greeting()));
+    let _ = writeln!(main, "  closing: {},", string(&letter.closing()));
+    let _ = write!(main, ")\n\n{}", paragraphs(&letter.filled_body()));
+    let file = |path: &str, text: &str| File { path: path.into(), text: text.into() };
+    vec![file("main.typ", &main), file("letter.typ", LETTER_DESIGN), file("cv.typ", DESIGN)]
+}
+
+/// Paragraphs separated by empty lines. Single line breaks are kept.
+fn paragraphs(text: &str) -> String {
+    let mut out = String::new();
+    let mut lines: Vec<String> = vec![];
+    for line in text.lines().chain([""]) {
+        if !blank(line) {
+            lines.push(to_typst(line));
+        } else if !lines.is_empty() {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            let _ = writeln!(out, "{}", lines.join(" \\\n"));
+            lines.clear();
+        }
+    }
     out
 }
 
@@ -101,15 +146,8 @@ fn body(body: &Body) -> Option<String> {
             }
         }
         Body::Text { text } => {
-            for paragraph in text.split("\n\n").filter(|p| !blank(p)) {
-                let lines: Vec<_> = paragraph.lines().filter(|l| !blank(l)).map(to_typst).collect();
-                let _ = write!(out, "{}\n\n", lines.join(" \\\n"));
-            }
-            out.truncate(out.trim_end().len());
-            if !out.is_empty() {
-                out.push('\n');
-                return Some(out);
-            }
+            out = paragraphs(text);
+            return (!out.is_empty()).then_some(out);
         }
     }
     (!out.is_empty()).then(|| format!("#import \"../cv.typ\"\n\n{out}"))

@@ -5,6 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::library::Content;
+use crate::typst::File;
+
 pub const FORMAT: &str = "cavy";
 pub const VERSION: u32 = 1;
 
@@ -221,15 +224,6 @@ impl Cv {
         }
     }
 
-    pub fn details(&self) -> Details {
-        Details { name: self.name.clone(), contact: self.contact.clone() }
-    }
-
-    pub fn set_details(&mut self, details: Details) {
-        self.name = details.name;
-        self.contact = details.contact;
-    }
-
     pub fn from_json(json: &str) -> Result<Cv, LoadError> {
         Cv::from_value(serde_json::from_str(json).map_err(|_| LoadError::NotCavy)?)
     }
@@ -254,16 +248,6 @@ impl Cv {
         serde_json::to_string(self).expect("a CV always serialises")
     }
 
-    /// For files, which people may read or edit.
-    pub fn to_json_pretty(&self) -> String {
-        serde_json::to_string_pretty(self).expect("a CV always serialises") + "\n"
-    }
-
-    /// `Sam-Taylor` for "Sam Taylor", or `My` without a name, to start file names.
-    pub fn file_stem(&self) -> String {
-        file_stem(&self.name, "My")
-    }
-
     /// A copy to give away: without anything hidden and, if asked, without
     /// email addresses and phone numbers.
     pub fn for_sharing(&self, private_contact: bool) -> Cv {
@@ -281,6 +265,66 @@ impl Cv {
             }
         }
         cv
+    }
+}
+
+/// What CVs and letters have in common.
+pub trait Doc: Clone + PartialEq + Serialize + Send + Sync + 'static {
+    fn name(&mut self) -> &mut String;
+    fn contact(&mut self) -> &mut Vec<String>;
+    fn details(&self) -> Details;
+    fn own_details(&self) -> bool;
+    fn set_own_details(&mut self, own: bool);
+    fn into_content(self) -> Content;
+
+    /// The Typst project. `today` is the date to put on a letter without one.
+    fn typst_files(&self, today: &str) -> Vec<File>;
+
+    /// What to call its PDF, without the extension.
+    fn export_name(&self) -> String;
+
+    fn set_details(&mut self, details: Details) {
+        *self.name() = details.name;
+        *self.contact() = details.contact;
+    }
+
+    /// For files, which people may read or edit.
+    fn to_json_pretty(&self) -> String {
+        serde_json::to_string_pretty(self).expect("a document always serialises") + "\n"
+    }
+}
+
+impl Doc for Cv {
+    fn name(&mut self) -> &mut String {
+        &mut self.name
+    }
+
+    fn contact(&mut self) -> &mut Vec<String> {
+        &mut self.contact
+    }
+
+    fn details(&self) -> Details {
+        Details { name: self.name.clone(), contact: self.contact.clone() }
+    }
+
+    fn own_details(&self) -> bool {
+        self.own_details
+    }
+
+    fn set_own_details(&mut self, own: bool) {
+        self.own_details = own;
+    }
+
+    fn into_content(self) -> Content {
+        Content::Cv(self)
+    }
+
+    fn typst_files(&self, _: &str) -> Vec<File> {
+        crate::typst::files(self)
+    }
+
+    fn export_name(&self) -> String {
+        format!("{}-CV", file_stem(&self.name, "My"))
     }
 }
 
@@ -391,8 +435,8 @@ mod tests {
     #[test]
     fn file_stems() {
         let mut cv = Cv::blank();
-        assert_eq!(cv.file_stem(), "My");
+        assert_eq!(cv.export_name(), "My-CV");
         cv.name = " Zoë O'Neil / ../x ".into();
-        assert_eq!(cv.file_stem(), "Zoë-O-Neil-x");
+        assert_eq!(cv.export_name(), "Zoë-O-Neil-x-CV");
     }
 }

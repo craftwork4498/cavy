@@ -1,12 +1,12 @@
-//! The CV being edited, with undo and autosave.
+//! The document being edited, with undo and autosave.
 //!
-//! Typing changes [`Store::cv`] but leaves the form alone, so that inputs keep
+//! Typing changes [`Store::doc`] but leaves the form alone, so that inputs keep
 //! their focus. Changes to the shape of the CV, such as adding a role, also
 //! bump [`Store::shape`], which rebuilds the form from the data.
 
 use std::sync::Arc;
 
-use cavy_core::{Cv, Details, Document};
+use cavy_core::{Cv, Details, Doc, Document};
 use leptos::prelude::*;
 
 use crate::browser::*;
@@ -14,8 +14,8 @@ use crate::library;
 
 const MAX_UNDO: usize = 200;
 
-/// Finds part of a CV. It may be gone by the time an event arrives.
-pub type At<T> = Arc<dyn Fn(&mut Cv) -> Option<&mut T> + Send + Sync>;
+/// Finds part of a document. It may be gone by the time an event arrives.
+pub type At<T, D = Cv> = Arc<dyn Fn(&mut D) -> Option<&mut T> + Send + Sync>;
 
 #[derive(Clone, Debug)]
 pub struct Focus {
@@ -29,23 +29,21 @@ impl From<String> for Focus {
     }
 }
 
-#[derive(Default)]
-struct History {
-    past: Vec<Cv>,
-    future: Vec<Cv>,
+struct History<D> {
+    past: Vec<D>,
+    future: Vec<D>,
     /// The field last typed in, and when, to undo a burst of typing at once.
     typing: Option<(String, f64)>,
 }
 
-#[derive(Clone, Copy)]
-pub struct Store {
-    pub cv: RwSignal<Cv>,
+pub struct Store<D: Doc = Cv> {
+    pub doc: RwSignal<D>,
     pub shape: RwSignal<u32>,
     pub can_undo: RwSignal<bool>,
     pub can_redo: RwSignal<bool>,
     /// False once the browser refuses to store the CV.
     pub saved: RwSignal<bool>,
-    history: StoredValue<History>,
+    history: StoredValue<History<D>>,
     pub title: RwSignal<String>,
     target: StoredValue<Target>,
     /// The shared details as last seen here, to save them only when changed.
@@ -62,15 +60,24 @@ pub enum Target {
     Details,
 }
 
-impl Store {
-    pub fn new(target: Target, title: String, cv: Cv) -> Store {
+// Derived versions would need `D` to be `Copy`, which only its signals are.
+impl<D: Doc> Clone for Store<D> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<D: Doc> Copy for Store<D> {}
+
+impl<D: Doc> Store<D> {
+    pub fn new(target: Target, title: String, doc: D) -> Store<D> {
         Store {
-            cv: RwSignal::new(cv),
+            doc: RwSignal::new(doc),
             shape: RwSignal::new(0),
             can_undo: RwSignal::new(false),
             can_redo: RwSignal::new(false),
             saved: RwSignal::new(true),
-            history: StoredValue::new(History::default()),
+            history: StoredValue::new(History { past: vec![], future: vec![], typing: None }),
             title: RwSignal::new(title),
             target: StoredValue::new(target),
             shared: StoredValue::new(library::details().unwrap_or_default()),
@@ -79,7 +86,7 @@ impl Store {
     }
 
     /// Change text the user is typing in the field called `field`.
-    pub fn type_in(self, field: &str, f: impl FnOnce(&mut Cv)) {
+    pub fn type_in(self, field: &str, f: impl FnOnce(&mut D)) {
         let now = now_ms();
         let same =
             self.history.with_value(|h| h.typing.as_ref().is_some_and(|(last, at)| last == field && now - at < 1500.0));
@@ -87,21 +94,21 @@ impl Store {
             self.remember();
         }
         self.history.update_value(|h| h.typing = Some((field.into(), now)));
-        self.cv.update(f);
+        self.doc.update(f);
         self.autosave();
     }
 
     /// Change the shape of the CV, then focus something.
-    pub fn change(self, focus: Option<Focus>, f: impl FnOnce(&mut Cv)) {
+    pub fn change(self, focus: Option<Focus>, f: impl FnOnce(&mut D)) {
         self.remember();
-        self.cv.update(f);
+        self.doc.update(f);
         self.autosave();
         self.rebuild(focus);
     }
 
     /// Fold or unfold: not worth saving or undoing.
-    pub fn fold(self, focus: String, f: impl FnOnce(&mut Cv)) {
-        self.cv.update_untracked(f);
+    pub fn fold(self, focus: String, f: impl FnOnce(&mut D)) {
+        self.doc.update_untracked(f);
         self.rebuild(Some(focus.into()));
     }
 
@@ -113,8 +120,8 @@ impl Store {
         self.step(|h| &mut h.future, |h| &mut h.past);
     }
 
-    fn step(self, from: fn(&mut History) -> &mut Vec<Cv>, to: fn(&mut History) -> &mut Vec<Cv>) {
-        let current = self.cv.get_untracked();
+    fn step(self, from: fn(&mut History<D>) -> &mut Vec<D>, to: fn(&mut History<D>) -> &mut Vec<D>) {
+        let current = self.doc.get_untracked();
         let mut target = None;
         self.history.update_value(|h| {
             if let Some(cv) = from(h).pop() {
@@ -124,7 +131,7 @@ impl Store {
             }
         });
         if let Some(cv) = target {
-            self.cv.set(cv);
+            self.doc.set(cv);
             self.autosave();
             let focused = document().active_element().map(|e| e.id()).filter(|id| !id.is_empty());
             self.rebuild(focused.map(Focus::from));
@@ -133,7 +140,7 @@ impl Store {
     }
 
     fn remember(self) {
-        let cv = self.cv.get_untracked();
+        let cv = self.doc.get_untracked();
         self.history.update_value(|h| {
             h.past.push(cv);
             if h.past.len() > MAX_UNDO {
@@ -153,16 +160,16 @@ impl Store {
     }
 
     pub fn autosave(self) {
-        let cv = self.cv.get_untracked();
-        if !cv.own_details {
-            let details = cv.details();
+        let doc = self.doc.get_untracked();
+        if !doc.own_details() {
+            let details = doc.details();
             if self.shared.with_value(|s| *s != details) {
                 library::save_details(&details);
                 self.shared.set_value(details);
             }
         }
         if let Target::Document(id) = self.target.get_value() {
-            let document = Document::new(self.title.get_untracked(), now_ms(), cv);
+            let document = Document::new(self.title.get_untracked(), now_ms(), doc.into_content());
             self.saved.set(library::put(&id, &document));
         }
     }
@@ -171,8 +178,8 @@ impl Store {
     pub fn details_changed_elsewhere(self) {
         let Some(details) = library::details() else { return };
         self.shared.set_value(details.clone());
-        if !self.cv.with_untracked(|cv| cv.own_details || cv.details() == details) {
-            self.cv.update(|cv| cv.set_details(details));
+        if !self.doc.with_untracked(|cv| cv.own_details() || cv.details() == details) {
+            self.doc.update(|cv| cv.set_details(details));
             let focused = document().active_element().map(|e| e.id()).filter(|id| !id.is_empty());
             self.rebuild(focused.map(Focus::from));
         }

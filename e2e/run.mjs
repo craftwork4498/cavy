@@ -46,7 +46,7 @@ async function open(options = {}, url = site) {
 
 const choose = (page, name) => page.locator(".choices").getByRole("button", { name }).click();
 const rendered = (page) => page.locator(".page").first().waitFor();
-const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("cavy.doc." + location.hash.slice(6)))?.cv ?? null);
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("cavy.doc." + location.hash.slice(6)) ?? "null")).then((d) => d?.cv ?? d?.letter ?? null);
 const toDocuments = (page) => page.getByRole("link", { name: "Documents" }).click();
 const titles = (page) => page.locator(".doc-open strong").allTextContents();
 const more = async (page, title, action) => {
@@ -303,6 +303,68 @@ const tests = {
     await page.goto("about:blank");
     await page.goto(site);
     assert.equal(await page.locator("#doc-title").inputValue(), "Engineer");
+  },
+
+  async "write a cover letter"() {
+    const page = await open();
+    await choose(page, "Start blank");
+    await page.locator("#name").fill("Ada Example");
+    await page.locator("#contact-0").fill("ada@example.com");
+    await file(page, "Write a cover letter");
+    await page.locator("#company").fill("Acme & Co");
+    await page.locator("#job-title").fill("Engineer");
+    // The name follows the job until it is changed.
+    await page.waitForFunction(() => document.querySelector("#doc-title").value === "Acme & Co: Engineer");
+    assert.equal(await page.getByRole("button", { name: "Share", exact: true }).count(), 0);
+    assert.equal(await page.locator("#name").inputValue(), "Ada Example");
+    assert.equal(await page.locator("#greeting").getAttribute("placeholder"), "Dear Hiring Manager,");
+    await page.locator("#recipient").fill("Ms Jane Smith");
+    await page.waitForFunction(() => document.querySelector("#greeting").placeholder === "Dear Ms Smith,");
+    await page.locator("#address").fill("1 Example Road\nExampleton");
+    await rendered(page);
+    await page.waitForTimeout(500);
+    await page.locator("#form").evaluate((el) => el.scrollTo(0, 0));
+    await page.screenshot({ path: join(shots, "letter.png") });
+
+    // Unfinished letters need a second thought.
+    assert.equal(await page.locator(".prompts li").count(), 4);
+    await page.locator("#download-pdf").click();
+    await page.getByText("Your letter isn't finished").waitFor();
+    await page.screenshot({ path: join(shots, "letter-unfinished.png") });
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await page.locator("#body").fill("I would like the [job title] role at [company].\n\nThank you, *really*.");
+    await page.locator(".prompts li").first().waitFor({ state: "detached" });
+    const path = await download(page, () => page.locator("#download-pdf").click());
+    assert.match(path, /Ada-Example-Cover-Letter-Acme-Co\.pdf$/);
+    const text = execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" });
+    const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    for (const part of ["ada@example.com", "Ms Jane Smith", "1 Example Road", today, "Application for Engineer", "Dear Ms Smith,", "the Engineer role at Acme & Co.", "Thank you, really.", "Yours sincerely,"]) {
+      assert.ok(text.includes(part), `${part} is missing from:\n${text}`);
+    }
+
+    // A copy for another job: change the boxes and the text follows.
+    await page.locator("#doc-title").fill("My letter");
+    await file(page, "Duplicate");
+    await page.waitForFunction(() => document.querySelector("#doc-title").value === "My letter copy");
+    await page.locator("#company").fill("Other Ltd");
+    assert.match(await pdfText(page), /role at Other Ltd\./);
+    assert.equal(await page.locator("#doc-title").inputValue(), "My letter copy");
+
+    const zip = await download(page, () => file(page, "Download Typst project"));
+    execFileSync("unzip", ["-q", zip, "-d", temp]);
+    const dir = join(temp, "Ada-Example-Cover-Letter-Other-Ltd");
+    execFileSync("typst", ["compile", "--ignore-system-fonts", "--font-path", "fonts", "main.typ"], { cwd: dir });
+    assert.equal(execFileSync("pdftotext", ["-layout", join(dir, "main.pdf"), "-"], { encoding: "utf8" }), await pdfText(page));
+
+    const saveFile = await download(page, () => file(page, "Save as a Cavy file"));
+    await toDocuments(page);
+    assert.deepEqual(await titles(page), ["My CV", "My letter copy", "My letter"]);
+    await page.screenshot({ path: join(shots, "documents-letters.png") });
+    const before = await page.locator(".documents li").count();
+    await page.locator("input[type=file]").setInputFiles(saveFile);
+    await page.waitForFunction(() => document.querySelector("#company")?.value === "Other Ltd");
+    await toDocuments(page);
+    assert.equal(await page.locator(".documents li").count(), before + 1);
   },
 
   async "rename, delete, undo, back up and restore"() {

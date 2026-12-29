@@ -1,7 +1,7 @@
 //! What someone sees when they open a share link.
 
-use cavy_core::Cv;
 use cavy_core::share::ShareError;
+use cavy_core::{Cv, Doc};
 use leptos::prelude::*;
 
 use crate::engine::Engine;
@@ -42,7 +42,7 @@ fn shared_cv(cv: Cv) -> impl IntoView {
         cv.own_details = library::details().as_ref() != Some(&cv.details());
         let title =
             if cv.name.trim().is_empty() { "Shared CV".into() } else { format!("Copy of {}'s CV", cv.name.trim()) };
-        match library::add(&title, cv) {
+        match library::add(&title, cv.into_content()) {
             Some(id) => {
                 let _ = window().location().assign(&format!("{}#edit-{id}", home()));
             }
@@ -55,7 +55,7 @@ fn shared_cv(cv: Cv) -> impl IntoView {
             <h1 class="shared-title">{title}</h1>
             <span class="spacer"></span>
             <button type="button" class="subtle" on:click=copy>"Edit a copy"</button>
-            {pdf_button(engine, move || cv.get_value())}
+            {pdf_button(engine, move || cv.with_value(|cv| engine.download_pdf(cv)))}
         </header>
         {move || failed.get().then(|| view! {
             <p class="problem" role="alert">"This browser couldn't save a copy. Its storage may be full or turned off."</p>

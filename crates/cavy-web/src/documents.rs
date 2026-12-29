@@ -1,11 +1,12 @@
 //! The list of documents, and the details they share.
 
-use cavy_core::{Cv, Document};
+use cavy_core::{Content, Cv, Doc, Document, Letter};
 use leptos::prelude::*;
 
 use crate::app::{Action, App, Notice, save_as_file, theme_button};
 use crate::browser::*;
 use crate::dialogs::{clear_dialog, modal};
+use crate::editor::Editable;
 use crate::form::shared_details;
 use crate::library::{self, Item};
 use crate::store::{Store, Target};
@@ -25,13 +26,24 @@ pub fn documents(app: App) -> impl IntoView {
         library::list()
     };
     let empty = Memo::new(move |_| items().is_empty());
+    // Unreadable documents could be either, so they go with the CVs.
+    let list = move |letters: bool, none: &'static str| {
+        move || {
+            let shown = items().into_iter().filter(|i| i.document.as_ref().is_some_and(is_letter) == letters);
+            let rows: Vec<_> = shown.map(|i| row(app, dialog, i)).collect();
+            if rows.is_empty() {
+                view! { <p class="hint">{none}</p> }.into_any()
+            } else {
+                view! { <ul class="documents">{rows}</ul> }.into_any()
+            }
+        }
+    };
     view! {
         <header>
             <h1 class="brand"><img class="logo" src="assets/logo.svg" alt="" />"Cavy"</h1>
             <span class="spacer"></span>
             {move || (!empty.get()).then(|| view! {
                 <button type="button" class="subtle" on:click=move |_| app.pick_file.run(())>"Open a file"</button>
-                <button type="button" class="primary" on:click=move |_| dialog.set(Some(Dialog::New))>"New CV"</button>
             })}
         </header>
         <main class="library">
@@ -46,8 +58,18 @@ pub fn documents(app: App) -> impl IntoView {
             } else {
                 view! {
                     <section>
-                        <h2>"Your CVs"</h2>
-                        <ul class="documents">{move || items().into_iter().map(|i| row(app, dialog, i)).collect_view()}</ul>
+                        <div class="list-head">
+                            <h2>"CVs"</h2>
+                            <button type="button" class="subtle" on:click=move |_| dialog.set(Some(Dialog::New))>"New CV"</button>
+                        </div>
+                        {list(false, "No CVs yet.")}
+                    </section>
+                    <section>
+                        <div class="list-head">
+                            <h2>"Cover letters"</h2>
+                            <button type="button" class="subtle" on:click=move |_| new_letter(app)>"New letter"</button>
+                        </div>
+                        {list(true, "No letters yet. They match your CV, and use the same details.")}
                     </section>
                     {details_card()}
                     <section class="about-storage">
@@ -88,7 +110,7 @@ fn details_card() -> impl IntoView {
 }
 
 fn choices(app: App, with_file: bool) -> impl IntoView {
-    let begin = move |cv: Cv| app.open_new(library::add("My CV", library::with_details(cv)));
+    let begin = move |cv: Cv| app.open_new(library::add("My CV", library::with_details(cv).into_content()));
     view! {
         <div class="choices">
             <button type="button" class="choice" on:click=move |_| begin(Cv::example())>
@@ -100,27 +122,43 @@ fn choices(app: App, with_file: bool) -> impl IntoView {
                 <span>"The usual sections, with nothing filled in."</span>
             </button>
             {with_file.then(|| view! {
+                <button type="button" class="choice" on:click=move |_| new_letter(app)>
+                    <strong>"Write a cover letter"</strong>
+                    <span>"With prompts for what to say, in the same style as the CVs."</span>
+                </button>
                 <button type="button" class="choice" on:click=move |_| app.pick_file.run(())>
                     <strong>"Open a Cavy file"</strong>
-                    <span>"Carry on with a CV or a backup you saved earlier."</span>
+                    <span>"Carry on with a document or a backup you saved earlier."</span>
                 </button>
             })}
         </div>
     }
 }
 
-pub fn title_or_untitled(title: &str) -> String {
-    if title.trim().is_empty() { "Untitled CV".into() } else { title.trim().into() }
+pub fn title_or(title: &str, untitled: &str) -> String {
+    if title.trim().is_empty() { untitled.into() } else { title.trim().into() }
+}
+
+fn title_of(d: &Document) -> String {
+    title_or(&d.title, if is_letter(d) { Letter::UNTITLED } else { Cv::UNTITLED })
+}
+
+fn is_letter(d: &Document) -> bool {
+    matches!(d.content, Content::Letter(_))
+}
+
+fn new_letter(app: App) {
+    app.open_new(library::add("Cover letter", library::with_details(Letter::starter()).into_content()));
 }
 
 fn row(app: App, dialog: RwSignal<Option<Dialog>>, item: Item) -> impl IntoView {
     let Item { id, document } = item;
-    let title = document.as_ref().map_or_else(|| "Unreadable document".into(), |d| title_or_untitled(&d.title));
+    let title = document.as_ref().map_or_else(|| "Unreadable document".into(), title_of);
     let main = match &document {
         Some(d) => view! {
             <a class="doc-open" href=format!("#edit-{id}")>
                 <strong>{title.clone()}</strong>
-                <span>{format!("Edited {}", when(d.edited))}{d.own_details.then(|| format!(" · As {}", name_or_blank(d)))}</span>
+                <span>{format!("Edited {}", when(d.edited))}{d.content.own_details().then(|| format!(" · As {}", name_or_blank(d)))}</span>
             </a>
         }
         .into_any(),
@@ -157,7 +195,7 @@ fn row(app: App, dialog: RwSignal<Option<Dialog>>, item: Item) -> impl IntoView 
                     <button type="button" on:click=move |_| {
                         close_menus(None);
                         match library::open(&save_id) {
-                            Some(d) => save_as_file(&d.title, &d.cv),
+                            Some(d) => save_as_file(&d.title, &d.content.to_json_pretty()),
                             None => if let Some(raw) = load(&library::key(&save_id)) {
                                 download("Unreadable.json", raw.as_bytes(), "application/json");
                             },
@@ -179,13 +217,13 @@ fn row(app: App, dialog: RwSignal<Option<Dialog>>, item: Item) -> impl IntoView 
 }
 
 fn name_or_blank(d: &Document) -> String {
-    if d.cv.name.trim().is_empty() { "someone unnamed".into() } else { d.cv.name.trim().into() }
+    title_or(&d.content.details().name, "someone unnamed")
 }
 
 /// Copy a document, returning the copy's id.
 pub fn duplicate(id: &str) -> Option<String> {
     let d = library::open(id)?;
-    library::add(&format!("{} copy", title_or_untitled(&d.title)), d.cv)
+    library::add(&format!("{} copy", title_of(&d)), d.content)
 }
 
 fn back_up() {
@@ -213,7 +251,7 @@ fn rename(app: App, id: String, close: impl Fn() + Copy + 'static) -> impl IntoV
                     <label for="new-title">"Name of this document"</label>
                     <input id="new-title" type="text" autocomplete="off" value=title.get_untracked() autofocus
                         on:input=move |e| title.set(event_target_value(&e)) />
-                    <p class="hint">"Only you see this. It isn't part of the CV."</p>
+                    <p class="hint">"Only you see this. It isn't part of the document."</p>
                 </div>
                 <div class="row end">
                     <button type="button" class="subtle" on:click=move |_| close()>"Cancel"</button>

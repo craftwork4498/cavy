@@ -16,7 +16,7 @@ pub fn form(store: Store) -> impl IntoView {
 }
 
 fn contents(store: Store) -> impl IntoView {
-    let cv = store.cv.get_untracked();
+    let cv = store.doc.get_untracked();
     let sections = at(|cv: &mut Cv| Some(&mut cv.sections));
     let len = cv.sections.len();
     view! {
@@ -60,7 +60,7 @@ pub fn shared_details(store: Store) -> impl IntoView {
             <section class="card">
                 <h2>"Your details"</h2>
                 <p class="hint">"Used in every document, except those you give details of their own."</p>
-                {store.cv.with_untracked(|cv| name_and_contact(store, cv))}
+                {store.doc.with_untracked(|cv| name_and_contact(store, cv))}
             </section>
         }
     };
@@ -68,15 +68,30 @@ pub fn shared_details(store: Store) -> impl IntoView {
 }
 
 fn details(store: Store, cv: &Cv) -> impl IntoView + use<> {
-    // Say where an edit here will show up, and offer the other choice.
-    let scope = if cv.own_details {
+    view! {
+        <section class="card">
+            <h2>"About you"</h2>
+            {own_details(store, cv, "CV")}
+            {paragraph(store, "profile".into(), "Profile",
+                &format!("Two or three sentences: what you do, what you are good at, what you have delivered. {FORMATTING}"),
+                cv.profile.clone(), at(|cv: &mut Cv| Some(&mut cv.profile)))}
+        </section>
+    }
+}
+
+/// The name and contact details of one document, saying where an edit here will
+/// show up and offering the other choice.
+pub fn own_details<D: Doc>(store: Store<D>, doc: &D, what: &'static str) -> impl IntoView + use<D> {
+    let scope = if doc.own_details() {
         view! {
             <p class="hint">
-                "These details are only for this CV. "
+                {format!("These details are only for this {what}. ")}
                 <button type="button" class="link" id="details-scope" on:click=move |_| {
-                    store.change(Some("details-scope".to_owned().into()), |cv| {
-                        cv.own_details = false;
-                        *cv = library::with_details(std::mem::replace(cv, Cv::blank()));
+                    store.change(Some("details-scope".to_owned().into()), |doc| {
+                        doc.set_own_details(false);
+                        if let Some(details) = library::details() {
+                            doc.set_details(details);
+                        }
                     });
                 }>"Use my shared details"</button>
             </p>
@@ -87,28 +102,23 @@ fn details(store: Store, cv: &Cv) -> impl IntoView + use<> {
             <p class="hint">
                 "Your name and contact details are shared by all your documents. "
                 <button type="button" class="link" id="details-scope" on:click=move |_| {
-                    store.change(Some("name".to_owned().into()), |cv| cv.own_details = true);
+                    store.change(Some("name".to_owned().into()), |doc| doc.set_own_details(true));
                 }>"Use different ones here"</button>
             </p>
         }
         .into_any()
     };
     view! {
-        <section class="card">
-            <h2>"About you"</h2>
-            {scope}
-            {name_and_contact(store, cv)}
-            {paragraph(store, "profile".into(), "Profile",
-                &format!("Two or three sentences: what you do, what you are good at, what you have delivered. {FORMATTING}"),
-                cv.profile.clone(), at(|cv| Some(&mut cv.profile)))}
-        </section>
+        {scope}
+        {name_and_contact(store, doc)}
     }
 }
 
-fn name_and_contact(store: Store, cv: &Cv) -> impl IntoView + use<> {
-    let contacts = at(|cv: &mut Cv| Some(&mut cv.contact));
-    let len = cv.contact.len();
-    let rows: Vec<_> = cv
+fn name_and_contact<D: Doc>(store: Store<D>, doc: &D) -> impl IntoView + use<D> {
+    let details = doc.details();
+    let contacts = at(|d: &mut D| Some(d.contact()));
+    let len = details.contact.len();
+    let rows: Vec<_> = details
         .contact
         .iter()
         .enumerate()
@@ -122,7 +132,7 @@ fn name_and_contact(store: Store, cv: &Cv) -> impl IntoView + use<> {
                         aria-label=format!("Contact detail {}", i + 1)
                         on:input=move |e| {
                             let value = event_target_value(&e);
-                            store.type_in(&field, |cv| if let Some(c) = cv.contact.get_mut(i) { *c = value });
+                            store.type_in(&field, |d| if let Some(c) = d.contact().get_mut(i) { *c = value });
                         } />
                     {list_buttons(store, id, "contact detail", i, len, contacts.clone())}
                 </li>
@@ -130,7 +140,7 @@ fn name_and_contact(store: Store, cv: &Cv) -> impl IntoView + use<> {
         })
         .collect();
     view! {
-        {text(store, "name".into(), "Name", "Your full name", cv.name.clone(), at(|cv| Some(&mut cv.name)))}
+        {text(store, "name".into(), "Name", "Your full name", details.name, at(|d: &mut D| Some(d.name())))}
         <fieldset class="field">
             <legend>"Contact details"</legend>
             <ul class="contacts">{rows}</ul>
@@ -226,7 +236,7 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
     });
     let body = match s.body {
         Body::Employment { employers } => {
-            let list = at(move |cv| match &mut cv.sections.get_mut(i)?.body {
+            let list = at(move |cv: &mut Cv| match &mut cv.sections.get_mut(i)?.body {
                 Body::Employment { employers } => Some(employers),
                 _ => None,
             });
@@ -238,7 +248,7 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             .into_any()
         }
         Body::Entries { entries } => {
-            let list = at(move |cv| match &mut cv.sections.get_mut(i)?.body {
+            let list = at(move |cv: &mut Cv| match &mut cv.sections.get_mut(i)?.body {
                 Body::Entries { entries } => Some(entries),
                 _ => None,
             });
@@ -250,7 +260,7 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             .into_any()
         }
         Body::Skills { skills, columns } => {
-            let list = at(move |cv| match &mut cv.sections.get_mut(i)?.body {
+            let list = at(move |cv: &mut Cv| match &mut cv.sections.get_mut(i)?.body {
                 Body::Skills { skills, .. } => Some(skills),
                 _ => None,
             });
@@ -288,7 +298,7 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             "Text",
             "Leave an empty line between paragraphs.",
             text,
-            at(move |cv| match &mut cv.sections.get_mut(i)?.body {
+            at(move |cv: &mut Cv| match &mut cv.sections.get_mut(i)?.body {
                 Body::Text { text } => Some(text),
                 _ => None,
             }),
@@ -307,8 +317,8 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             collapsed: s.collapsed,
             hidden: s.hidden,
             summary: s.title,
-            fold: at(move |cv| Some(&mut cv.sections.get_mut(i)?.collapsed)),
-            hide: at(move |cv| Some(&mut cv.sections.get_mut(i)?.hidden)),
+            fold: at(move |cv: &mut Cv| Some(&mut cv.sections.get_mut(i)?.collapsed)),
+            hide: at(move |cv: &mut Cv| Some(&mut cv.sections.get_mut(i)?.hidden)),
         },
         title,
         options,
@@ -319,7 +329,7 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
 /// Reach a part of an item in a list.
 fn part<T: 'static, P: 'static>(list: &At<Vec<T>>, i: usize, f: fn(&mut T) -> &mut P) -> At<P> {
     let list = list.clone();
-    at(move |cv| list(cv)?.get_mut(i).map(f))
+    at(move |cv: &mut Cv| list(cv)?.get_mut(i).map(f))
 }
 
 /// What to call an item in its heading.

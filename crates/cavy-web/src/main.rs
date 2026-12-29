@@ -8,6 +8,7 @@ mod editor;
 mod engine;
 mod fields;
 mod form;
+mod letter;
 mod library;
 mod preview;
 mod store;

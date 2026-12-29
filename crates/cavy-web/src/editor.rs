@@ -2,26 +2,92 @@
 
 use std::time::Duration;
 
-use cavy_core::{Document, project};
+use cavy_core::{Cv, Doc, Letter, project};
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::KeyboardEvent;
 
 use crate::app::{Action, App, Notice, save_as_file, theme_button};
 use crate::browser::*;
-use crate::dialogs::share_dialog;
-use crate::documents::{duplicate, title_or_untitled};
+use crate::dialogs::{modal, share_dialog};
+use crate::documents::{duplicate, title_or};
 use crate::form::form;
+use crate::letter::letter_form;
 use crate::library;
 use crate::preview::{pdf_button, preview};
 use crate::store::{Store, Target};
 
-pub fn editor(app: App, id: String, doc: Document) -> impl IntoView {
+/// What differs between editing a CV and a letter.
+pub trait Editable: Doc {
+    const UNTITLED: &str;
+
+    fn form(store: Store<Self>) -> AnyView;
+
+    /// The dialog for sharing a link, if there is one.
+    fn share(_: Store<Self>, _: RwSignal<bool>) -> Option<AnyView> {
+        None
+    }
+
+    const CAN_SHARE: bool = false;
+
+    /// Anything to finish before making a PDF.
+    fn unfinished(&self) -> Vec<String> {
+        vec![]
+    }
+
+    /// Items for the File menu.
+    fn menu(_: App, _: Store<Self>) -> AnyView {
+        ().into_any()
+    }
+}
+
+impl Editable for Cv {
+    const UNTITLED: &str = "Untitled CV";
+    const CAN_SHARE: bool = true;
+
+    fn form(store: Store) -> AnyView {
+        form(store).into_any()
+    }
+
+    fn share(store: Store, open: RwSignal<bool>) -> Option<AnyView> {
+        Some(share_dialog(store, open).into_any())
+    }
+
+    fn menu(app: App, store: Store) -> AnyView {
+        view! {
+            <button type="button" on:click=move |_| {
+                close_menus(None);
+                let mut letter = Letter::starter();
+                store.doc.with_untracked(|cv| {
+                    letter.own_details = cv.own_details;
+                    letter.set_details(cv.details());
+                });
+                app.open_new(library::add("Cover letter", letter.into_content()));
+            }>"Write a cover letter"</button>
+        }
+        .into_any()
+    }
+}
+
+impl Editable for Letter {
+    const UNTITLED: &str = "Untitled letter";
+
+    fn form(store: Store<Letter>) -> AnyView {
+        letter_form(store).into_any()
+    }
+
+    fn unfinished(&self) -> Vec<String> {
+        self.prompts()
+    }
+}
+
+pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl IntoView {
     library::set_last_opened(&id);
     let engine = app.engine;
     engine.reset();
-    let store = Store::new(Target::Document(id.clone()), doc.title, doc.cv);
+    let store = Store::new(Target::Document(id.clone()), title, doc);
     let sharing = RwSignal::new(false);
+    let unfinished = RwSignal::new(vec![]);
     let show_preview = RwSignal::new(false);
 
     // Render shortly after typing stops, or straight away the first time.
@@ -32,8 +98,8 @@ pub fn editor(app: App, id: String, doc: Document) -> impl IntoView {
         }
     };
     Effect::new(move |first: Option<()>| {
-        store.cv.track();
-        let render = move || store.cv.with_untracked(|cv| engine.render(cv));
+        store.doc.track();
+        let render = move || store.doc.with_untracked(|cv| engine.render(cv));
         if first.is_none() {
             render();
             return;
@@ -41,11 +107,15 @@ pub fn editor(app: App, id: String, doc: Document) -> impl IntoView {
         cancel();
         timer.set_value(set_timeout_with_handle(render, Duration::from_millis(80)).ok());
     });
-    Effect::new(move |_| document().set_title(&format!("{}: Cavy", title_or_untitled(&store.title.get()))));
+    Effect::new(move |_| document().set_title(&format!("{}: Cavy", title_or(&store.title.get(), D::UNTITLED))));
     after_layout(fit_all);
 
     let keys = window_event_listener(leptos::ev::keydown, move |e: KeyboardEvent| {
-        if sharing.get_untracked() || e.alt_key() || !(e.ctrl_key() || e.meta_key()) {
+        if sharing.get_untracked()
+            || !unfinished.with_untracked(Vec::is_empty)
+            || e.alt_key()
+            || !(e.ctrl_key() || e.meta_key())
+        {
             return;
         }
         match (e.key().to_ascii_lowercase().as_str(), e.shift_key()) {
@@ -77,9 +147,9 @@ pub fn editor(app: App, id: String, doc: Document) -> impl IntoView {
     });
 
     view! {
-        {toolbar(app, store, id, sharing)}
+        {toolbar(app, store, id, sharing, unfinished)}
         {move || (!store.saved.get()).then(|| view! {
-            <p class="problem" role="alert">"This browser isn't saving your CV. Use File, then Save as a Cavy file, before you leave."</p>
+            <p class="problem" role="alert">"This browser isn't saving your work. Use File, then Save as a Cavy file, before you leave."</p>
         })}
         <nav class="tabs" aria-label="View">
             <button type="button" class:active=move || !show_preview.get() aria-pressed=move || (!show_preview.get()).to_string()
@@ -88,17 +158,38 @@ pub fn editor(app: App, id: String, doc: Document) -> impl IntoView {
                 on:click=move |_| show_preview.set(true)>"Preview"</button>
         </nav>
         <main class="editor" class:show-preview=move || show_preview.get()>
-            <div class="form form-column" id="form">{form(store)}</div>
+            <div class="form form-column" id="form">{D::form(store)}</div>
             <div class="preview">{preview(engine)}</div>
         </main>
-        {move || sharing.get().then(|| share_dialog(store, sharing))}
+        {move || sharing.get().then(|| D::share(store, sharing))}
+        {move || {
+            let left = unfinished.get();
+            (!left.is_empty()).then(|| modal("Your letter isn't finished", move || unfinished.set(vec![]), view! {
+                <p>"These prompts would appear in the PDF as they are:"</p>
+                <ul class="left">{left.into_iter().map(|p| view! { <li>{p}</li> }).collect_view()}</ul>
+                <div class="row end">
+                    <button type="button" class="subtle" on:click=move |_| {
+                        unfinished.set(vec![]);
+                        store.doc.with_untracked(|d| engine.download_pdf(d));
+                    }>"Download anyway"</button>
+                    <button type="button" class="primary" on:click=move |_| unfinished.set(vec![])>"Keep editing"</button>
+                </div>
+            }))
+        }}
     }
 }
 
-fn toolbar(app: App, store: Store, id: String, sharing: RwSignal<bool>) -> impl IntoView {
-    let save_file = move || store.cv.with_untracked(|cv| save_as_file(&store.title.get_untracked(), cv));
+fn toolbar<D: Editable>(
+    app: App,
+    store: Store<D>,
+    id: String,
+    sharing: RwSignal<bool>,
+    unfinished: RwSignal<Vec<String>>,
+) -> impl IntoView {
+    let save_file =
+        move || store.doc.with_untracked(|cv| save_as_file(&store.title.get_untracked(), &cv.to_json_pretty()));
     let save_zip = move || {
-        let cv = store.cv.get_untracked();
+        let doc = store.doc.get_untracked();
         spawn_local(async move {
             let mut fonts = vec![];
             for name in project::FONTS {
@@ -109,7 +200,7 @@ fn toolbar(app: App, store: Store, id: String, sharing: RwSignal<bool>) -> impl 
                     }
                 }
             }
-            download(&format!("{}-CV.zip", cv.file_stem()), &project::zip(&cv, &fonts), "application/zip");
+            download(&format!("{}.zip", doc.export_name()), &project::zip(&doc, &today(), &fonts), "application/zip");
         });
     };
     let item = |label: &'static str, action: Box<dyn Fn()>| {
@@ -122,7 +213,7 @@ fn toolbar(app: App, store: Store, id: String, sharing: RwSignal<bool>) -> impl 
                 <img class="logo" src="assets/logo.svg" alt="" /><span>"Documents"</span>
             </a>
             <input type="text" class="doc-title" id="doc-title" autocomplete="off" aria-label="Name of this document"
-                title="Rename. Only you see this name." placeholder="Untitled CV" value=store.title.get_untracked()
+                title="Rename. Only you see this name." placeholder=D::UNTITLED prop:value=move || store.title.get()
                 on:input=move |e| { store.title.set(event_target_value(&e)); store.autosave(); } />
             <button type="button" class="icon" aria-label="Undo" title="Undo (Ctrl+Z)"
                 disabled=move || !store.can_undo.get() on:click=move |_| store.undo()>"↶"</button>
@@ -132,6 +223,7 @@ fn toolbar(app: App, store: Store, id: String, sharing: RwSignal<bool>) -> impl 
             <details class="menu">
                 <summary class="button subtle">"File"</summary>
                 <div class="menu-items">
+                    {D::menu(app, store)}
                     {item("Duplicate", Box::new(move || app.open_new(duplicate(&id))))}
                     {item("Save as a Cavy file", Box::new(save_file))}
                     {item("Download Typst project (zip)", Box::new(save_zip))}
@@ -139,8 +231,13 @@ fn toolbar(app: App, store: Store, id: String, sharing: RwSignal<bool>) -> impl 
                     {theme_button()}
                 </div>
             </details>
-            <button type="button" class="subtle" on:click=move |_| sharing.set(true)>"Share"</button>
-            {pdf_button(app.engine, move || store.cv.get_untracked())}
+            {D::CAN_SHARE.then(|| view! {
+                <button type="button" class="subtle" on:click=move |_| sharing.set(true)>"Share"</button>
+            })}
+            {pdf_button(app.engine, move || store.doc.with_untracked(|doc| {
+                let left = doc.unfinished();
+                if left.is_empty() { app.engine.download_pdf(doc) } else { unfinished.set(left) }
+            }))}
         </header>
     }
 }

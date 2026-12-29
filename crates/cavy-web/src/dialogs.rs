@@ -36,7 +36,7 @@ pub fn share_dialog(store: Store, open: RwSignal<bool>) -> impl IntoView {
         let base = document().base_uri().ok().flatten().unwrap_or_default();
         let base = base.split(['#', '?']).next().unwrap_or_default();
         let folder = &base[..base.rfind('/').map_or(0, |i| i + 1)];
-        let cv = store.cv.with(|cv| cv.for_sharing(!leave_out.get()));
+        let cv = store.doc.with(|cv| cv.for_sharing(!leave_out.get()));
         format!("{folder}share/#{}", share::encode(&cv))
     });
     let body = view! {

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use cavy_core::Cv;
+use cavy_core::Doc;
 use cavy_core::model::{PRESENT, parse_month};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -11,11 +11,11 @@ use web_sys::{ClipboardEvent, HtmlTextAreaElement, KeyboardEvent};
 use crate::browser::fit_height;
 use crate::store::{At, Focus, Store};
 
-pub fn at<T: 'static>(f: impl Fn(&mut Cv) -> Option<&mut T> + Send + Sync + 'static) -> At<T> {
+pub fn at<T: 'static, D: Doc>(f: impl Fn(&mut D) -> Option<&mut T> + Send + Sync + 'static) -> At<T, D> {
     Arc::new(f)
 }
 
-fn set(store: Store, id: &str, at: &At<String>, value: String) {
+fn set<D: Doc>(store: Store<D>, id: &str, at: &At<String, D>, value: String) {
     store.type_in(id, |cv| {
         if let Some(s) = at(cv) {
             *s = value;
@@ -24,14 +24,14 @@ fn set(store: Store, id: &str, at: &At<String>, value: String) {
 }
 
 /// A labelled one-line input.
-pub fn text(
-    store: Store,
+pub fn text<D: Doc>(
+    store: Store<D>,
     id: String,
     label: &str,
     placeholder: &str,
     value: String,
-    at: At<String>,
-) -> impl IntoView + use<> {
+    at: At<String, D>,
+) -> impl IntoView + use<D> {
     let field = id.clone();
     view! {
         <div class="field">
@@ -43,14 +43,14 @@ pub fn text(
 }
 
 /// A labelled text box that grows with its text and allows formatting.
-pub fn paragraph(
-    store: Store,
+pub fn paragraph<D: Doc>(
+    store: Store<D>,
     id: String,
     label: &str,
     hint: &str,
     value: String,
-    at: At<String>,
-) -> impl IntoView + use<> {
+    at: At<String, D>,
+) -> impl IntoView + use<D> {
     let (field, keys_field, keys_at) = (id.clone(), id.clone(), at.clone());
     let hint_id = format!("{id}-hint");
     view! {
@@ -70,7 +70,7 @@ pub fn paragraph(
 }
 
 /// Ctrl+B and Ctrl+I wrap the selection. Returns whether it handled the key.
-fn format_keys(store: Store, e: &KeyboardEvent, id: &str, at: &At<String>) -> bool {
+fn format_keys<D: Doc>(store: Store<D>, e: &KeyboardEvent, id: &str, at: &At<String, D>) -> bool {
     let mark = match e.key().to_ascii_lowercase().as_str() {
         "b" => "**",
         "i" => "*",
@@ -147,7 +147,7 @@ pub fn bullets(store: Store, id: String, items: Vec<String>, list: At<Vec<String
                             e.prevent_default();
                             let mut caret = 0;
                             let focus = previous.clone();
-                            store.cv.with_untracked(|cv| {
+                            store.doc.with_untracked(|cv| {
                                 if let Some(list) = list(&mut cv.clone()) {
                                     caret = list.get(i - 1).map_or(0, |s| utf16_len(s));
                                 }
@@ -230,13 +230,13 @@ fn strip_bullet(line: &str) -> &str {
 
 /// Move up, move down and remove, for item `i` of a list. `id` is the item's
 /// own, ending in its index.
-pub fn list_buttons<T: Send + Sync + 'static>(
-    store: Store,
+pub fn list_buttons<T: Send + Sync + 'static, D: Doc>(
+    store: Store<D>,
     id: String,
     what: &'static str,
     i: usize,
     len: usize,
-    list: At<Vec<T>>,
+    list: At<Vec<T>, D>,
 ) -> impl IntoView {
     let stem = id.trim_end_matches(|c: char| c.is_ascii_digit()).to_owned();
     let move_to = |to: Option<usize>, name: &'static str, arrow: &'static str| {
@@ -336,11 +336,11 @@ pub fn date(
 }
 
 /// A list button that adds an item and focuses its first field.
-pub fn add<T: 'static>(
-    store: Store,
+pub fn add<T: 'static, D: Doc>(
+    store: Store<D>,
     label: &'static str,
     focus: String,
-    list: At<Vec<T>>,
+    list: At<Vec<T>, D>,
     item: impl Fn() -> T + 'static,
 ) -> impl IntoView {
     view! {

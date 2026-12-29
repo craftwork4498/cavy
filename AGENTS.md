@@ -4,7 +4,7 @@ Guidance for AI coding agents (and people) working on Cavy.
 
 ## What this project is
 
-A static website where people fill in a form, watch their CV update live, and
+A static website where people fill in a form, watch their CV or cover letter update live, and
 take it away as a PDF, a JSON file, a share link or a zip of Typst sources. They
 can keep several documents.
 There is no server: Typst runs in the browser as wasm.
@@ -23,8 +23,8 @@ that people have already saved where that is cheap.
 | `crates/cavy-core` | Data model, Markdown subset, Typst generator, share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
-| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `store.rs` holds the open CV, undo and autosave; `form.rs` and `fields.rs` the form |
-| `template/` | The CV design (`cv.typ`), fonts, and the other files that go in the zip |
+| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs` |
+| `template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
 | `scripts/post-build.sh` | Run by trunk: builds the engine and adds `/share/` |
 | `e2e/` | Browser tests with Playwright |
 
@@ -78,7 +78,9 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
   the second rebuilds the form. Using it while typing would lose the cursor.
 - **Leptos reuses elements when a view changes**, and a reused input keeps its old
   text. Put anything with inputs in a keyed `<For>`, as `app.rs` and `form.rs` do.
-- **`Cv` in memory always has its details filled in.** `own_details` says where
+- **CVs and letters share code through `Doc` and `Editable`.** Put what both need
+  there, not in a copy.
+- **A `Doc` in memory always has its details filled in.** `own_details` says where
   they are saved.
 - **People have data in their browsers now.** Migrate stored entries, as
   `library::migrate` does, rather than changing them.

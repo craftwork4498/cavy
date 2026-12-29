@@ -4,7 +4,7 @@
 //! last document used. That makes the browser's Back button work.
 
 use cavy_core::model::file_stem;
-use cavy_core::{Backup, Cv, share};
+use cavy_core::{Backup, Content, share};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -91,10 +91,10 @@ impl App {
                 self.changed.update(|n| *n += 1);
                 return;
             }
-            match Cv::from_json(&text) {
-                Ok(cv) => {
+            match Content::from_json(&text) {
+                Ok(content) => {
                     let title = name.trim_end_matches(".json").trim_end_matches(".cavy").replace(['-', '_'], " ");
-                    self.open_new(library::import(title.trim(), cv));
+                    self.open_new(library::import(title.trim(), content));
                 }
                 Err(e) => self.say(format!("Couldn't open {name}. {e}")),
             }
@@ -221,7 +221,10 @@ pub fn app() -> impl IntoView {
                 {match place {
                     Place::Documents => documents(app).into_any(),
                     Place::Edit(id) => match library::open(&id) {
-                        Some(document) => editor(app, id, document).into_any(),
+                        Some(document) => match document.content {
+                            Content::Cv(cv) => editor(app, id, document.title, cv).into_any(),
+                            Content::Letter(letter) => editor(app, id, document.title, letter).into_any(),
+                        },
                         None => documents(app).into_any(),
                     },
                 }}
@@ -238,7 +241,7 @@ pub fn app() -> impl IntoView {
     }
 }
 
-/// Save a CV as a file named after its title.
-pub fn save_as_file(title: &str, cv: &Cv) {
-    download(&format!("{}.cavy.json", file_stem(title, "CV")), cv.to_json_pretty().as_bytes(), "application/json");
+/// Save a document as a file named after its title.
+pub fn save_as_file(title: &str, json: &str) {
+    download(&format!("{}.cavy.json", file_stem(title, "Untitled")), json.as_bytes(), "application/json");
 }

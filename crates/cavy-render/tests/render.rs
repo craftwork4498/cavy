@@ -1,8 +1,9 @@
 //! End-to-end checks from CV data to a laid-out document.
 
+use cavy_core::letter::Letter;
 use cavy_core::markup::{Inline, parse};
 use cavy_core::model::*;
-use cavy_core::typst::{DESIGN, files};
+use cavy_core::typst::{DESIGN, LETTER_DESIGN};
 use cavy_render::{PagedDocument, Renderer, pdf, svg_pages};
 use typst::layout::{Frame, FrameItem};
 
@@ -15,8 +16,8 @@ fn renderer() -> Renderer {
     Renderer::new(cavy_core::project::FONTS.map(|f| std::fs::read(format!("{dir}{f}")).unwrap()))
 }
 
-fn render(r: &mut Renderer, cv: &Cv) -> PagedDocument {
-    let files = files(cv);
+fn render(r: &mut Renderer, doc: &impl Doc) -> PagedDocument {
+    let files = doc.typst_files("29 December 2026");
     r.compile(files.iter().map(|f| (f.path.as_str(), f.text.as_str()))).unwrap_or_else(|e| panic!("{e}\n{files:#?}"))
 }
 
@@ -66,6 +67,56 @@ fn example_matches_the_hand_written_template() {
     assert_eq!(text(&ours), text(&theirs));
     assert_eq!(svg_pages(&ours).len(), 1);
     assert!(pdf(&ours).unwrap().starts_with(b"%PDF"));
+}
+
+#[test]
+fn letter_matches_the_hand_written_template() {
+    let source = include_str!("original/cover-letter.typ")
+        .replace("// date: ", "date: ")
+        .replace(",  // defaults to today", ",");
+    assert!(source.contains("\n  date: \"15 January 2030\",\n"));
+    let body: Vec<&str> = source.rsplit_once("\n)\n").unwrap().1.lines().filter(|l| !l.starts_with("//")).collect();
+    let ours = Letter {
+        name: "Sam Taylor".into(),
+        contact: Cv::example().contact,
+        company: "[Company Name]".into(),
+        job_title: "[Job Title]".into(),
+        reference: "[Reference Number]".into(),
+        recipient: "[Hiring Manager Name]".into(),
+        address: "[Address Line]\n[Town, Postcode]".into(),
+        date: "15 January 2030".into(),
+        greeting: "Dear [Hiring Manager Name / Hiring Manager],".into(),
+        closing: "Yours sincerely,".into(),
+        body: body.join("\n"),
+        ..Letter::starter()
+    };
+    let mut r = renderer();
+    let ours = text(&render(&mut r, &ours));
+    let theirs = r.compile([("main.typ", source.as_str()), ("letter.typ", LETTER_DESIGN), ("cv.typ", DESIGN)]).unwrap();
+    assert_eq!(ours, text(&theirs));
+}
+
+#[test]
+fn incomplete_letters_compile() {
+    let mut r = renderer();
+    let starter = render(&mut r, &Letter::starter());
+    assert_eq!(starter.pages().len(), 1);
+    assert!(text(&starter).contains("29December2026") && text(&starter).contains("DearHiringManager,"));
+    render(&mut r, &Letter { body: String::new(), ..Letter::starter() });
+    let fields = "#x \"y\" \\ [z] *b*";
+    let odd = Letter {
+        company: fields.into(),
+        job_title: fields.into(),
+        reference: fields.into(),
+        recipient: fields.into(),
+        address: format!("{fields}\n\n{fields}"),
+        body: format!("[company] [job title]\n{fields}\n\n\n\n- {fields}"),
+        ..Letter::starter()
+    };
+    let got = text(&render(&mut r, &odd));
+    // Four in the address, two in the subject, one in the greeting and two filled
+    // into the text, exactly as typed. In the text itself, *b* is italic.
+    assert_eq!(got.matches(&squash(fields)).count(), 9, "{got}");
 }
 
 #[test]

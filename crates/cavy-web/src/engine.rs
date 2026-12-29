@@ -1,7 +1,7 @@
 //! Talks to the Typst engine in `worker.js`.
 
+use cavy_core::Doc;
 use cavy_core::project::FONTS;
-use cavy_core::{Cv, typst};
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{HtmlMetaElement, MessageEvent, Url, Worker};
@@ -94,8 +94,8 @@ impl Engine {
 
     /// Render the preview. If one is already being made, only the newest
     /// request waits for it.
-    pub fn render(self, cv: &Cv) {
-        let files = files_json(cv);
+    pub fn render(self, doc: &impl Doc) {
+        let files = files_json(doc);
         if self.rendering.get_untracked() {
             self.next.set_value(Some(files));
         } else {
@@ -104,10 +104,10 @@ impl Engine {
         }
     }
 
-    pub fn download_pdf(self, cv: &Cv) {
+    pub fn download_pdf(self, doc: &impl Doc) {
         if self.pdf.get_untracked().is_none() {
-            self.pdf.set(Some(format!("{}-CV.pdf", cv.file_stem())));
-            self.send("pdf", &files_json(cv));
+            self.pdf.set(Some(format!("{}.pdf", doc.export_name())));
+            self.send("pdf", &files_json(doc));
         }
     }
 
@@ -179,8 +179,8 @@ impl Engine {
     }
 }
 
-fn files_json(cv: &Cv) -> String {
-    let files: Vec<_> = typst::files(cv).into_iter().map(|f| (f.path, f.text)).collect();
+fn files_json(doc: &impl Doc) -> String {
+    let files: Vec<_> = doc.typst_files(&today()).into_iter().map(|f| (f.path, f.text)).collect();
     serde_json::to_string(&files).expect("strings serialise")
 }
 

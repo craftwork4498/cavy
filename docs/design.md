@@ -1,12 +1,12 @@
 # Design
 
-Status: built and working locally, 29 December 2026. Not yet released. What is
+Status: a test version is live, 29 December 2026. Not yet released. What is
 left to do is in [backlog.md](backlog.md).
 
 ## Goal
 
 Someone who has never heard of Typst can open a web page, fill in a form, see
-their CV take shape, and leave with a good PDF. They can come back to it later,
+their CV or cover letter take shape, and leave with a good PDF. They can come back to it later,
 send it to a friend, or take the Typst sources and carry on without us.
 
 **Not goals:** accounts, server-side storage, a drag-anything layout editor, or
@@ -35,7 +35,7 @@ wrapper between us and the Typst version we ship.
 ```text
  main thread (small wasm)               web worker (large wasm, loads after)
 ┌──────────────────────────────┐       ┌──────────────────────────────┐
-│ form ─► Cv ─► Typst files ───┼──────►│ Typst compiler + fonts       │
+│ form ─► Doc ─► Typst files ──┼──────►│ Typst compiler + fonts       │
 │         │         │          │       │                              │
 │         │         └─► zip    │◄──────┼─ SVG pages / PDF / errors    │
 │         ├─► JSON file        │       └──────────────────────────────┘
@@ -53,8 +53,12 @@ The workspace:
 | `cavy-worker` | Worker entry point around `cavy-render` | `cavy-render` |
 | `cavy-web` | The Leptos app | `cavy-core` |
 
-`template/` holds the design (`cv.typ`), fonts and licences, which began as the
-owner's shareable CV template. The design has since changed to cope with missing
+A document is a `Cv` or a `Letter`. Both implement `Doc` in `cavy-core`, so storage,
+undo, preview and exports are written once. `Editable` in `cavy-web` adds what differs
+on screen: the form, the menu items and whether it can be shared.
+
+`template/` holds the designs (`cv.typ` and `letter.typ`), fonts and licences, which
+began as the owner's shareable templates. The CV design has since changed to cope with missing
 fields, because a half-filled form must still compile.
 
 Compiling runs in a worker so that typing never stutters, and so that the form
@@ -87,7 +91,7 @@ the first download. GitHub Pages serves wasm with gzip but not brotli (checked
 29 December 2026), so expect about 9.9 MB. We handle that by loading it in the
 worker after the form, showing progress, and caching it.
 
-The app as built, with fonts fetched separately, downloads (gzip): 0.3 MB for
+The app as built, with fonts fetched separately, downloads (gzip): 0.4 MB for
 the form, 8.8 MB for the engine, and 2.5 MB of fonts before compression. In
 Firefox, served locally, the first preview appears about 2.5 seconds after
 choosing the example, with several tests running at once. `wasm-opt` made the
@@ -150,9 +154,26 @@ Illustrative shape:
   "valid to Oct 2029". This is `date2` in the template.
 - An unknown newer `version` gives a clear message instead of a partial import.
 
+### Cover letters
+
+A letter has its own format, `"cavy-letter"`, with the same version number. The form
+has four parts: the job, who it's to, the letter, and your details.
+
+- The company and job title fill in the subject, and the document's title until it
+  is renamed. They also replace `[company]` and `[job title]` in the text, so a copied
+  letter needs less editing.
+- The greeting, sign-off and date can be left empty. The greeting follows the
+  recipient's name, and the sign-off follows the greeting: "Yours sincerely" to a
+  named person, otherwise "Yours faithfully". The date is today's. The fields show what
+  will be used.
+- A new letter starts with prompts in `[brackets]`. Cavy lists any that are left
+  before making the PDF, but doesn't insist.
+- Letters aren't tied to a CV. They share its details the same way as any document.
+- There are no share links for letters: a PDF suits them better.
+
 ### Documents and shared details
 
-The browser keeps any number of documents. Beside the CV, each stores a title,
+The browser keeps any number of documents. Beside its content, each stores a title,
 when it was edited, and whether it has its own details. None of these are in saved
 files or share links: a title like "Backup plan CV" is private.
 
@@ -183,7 +204,7 @@ People who want to edit the Typst can take the zip.
 ## Getting your CV out, and back in
 
 **PDF.** The main button. Named after the person, for example
-`Sam-Taylor-CV.pdf`.
+`Sam-Taylor-CV.pdf` or `Sam-Taylor-Cover-Letter-Acme.pdf`.
 
 **JSON.** Downloads a file named after the document, such as
 `Engineer-CV.cavy.json`. Import, by file picker or drag and drop, always adds a
@@ -193,8 +214,8 @@ document and never replaces one.
 adds whatever isn't already there.
 
 **Zip.** A complete project with the same layout as the current template:
-`main.typ`, `cv.typ`, `content/*.typ`, `fonts/`, `mise.toml`, a README covering
-typst.app and local builds, licences, and `cv.cavy.json` for re-import.
+`main.typ`, `cv.typ` or `letter.typ`, `content/*.typ`, `fonts/`, `mise.toml`, a README covering
+typst.app and local builds, licences, and `data.cavy.json` for re-import.
 
 **Share link.** `/share/#1.<payload>`, where `1` is the codec version and the
 payload is the JSON, raw DEFLATE compressed, then base64url encoded. Plain
@@ -225,9 +246,9 @@ visible "Clear my data" button for shared computers.
 Wide screens show the form on the left and the live preview on the right.
 Narrow screens switch between Edit and Preview tabs.
 
-- The first visit offers the example CV, a blank one, or a file. Later visits
+- The first visit offers the example CV, a blank one, a cover letter, or a file. Later visits
   reopen the last document, so people with one CV can ignore the rest.
-- The Documents page lists every document, the shared details and backups. The
+- The Documents page lists the CVs and letters, the shared details and backups. The
   address says what is open, so the browser's Back button works.
 - Deleting a document offers undo instead of asking first.
 - Sections are collapsible cards. Reorder by dragging, or with up and down
@@ -247,8 +268,8 @@ Narrow screens switch between Edit and Preview tabs.
 
 - **Generator:** unit tests of the Typst output, plus thousands of random strings
   that must compile and come out of the document unchanged.
-- **Parity:** the example JSON must produce the same text as the original
-  hand-written template, and an unpacked zip must build with the `typst` CLI.
+- **Parity:** the example CV and a letter must produce the same text as the
+  original hand-written templates, and an unpacked zip must build with the `typst` CLI.
 - **Compatibility:** every released schema and share codec version has a
   fixture that must keep opening.
 - **Share codec:** round trips, and malformed, altered and oversized input.
@@ -256,19 +277,6 @@ Narrow screens switch between Edit and Preview tabs.
   import, share links and a phone-sized screen.
 
 ## After the MVP
-
-**Cover letters.** Another kind of document, based on the template's `letter.typ`,
-using the shared details:
-
-1. *The job*: company, title and optional reference, which fill in the subject and
-   the document's name.
-2. *To*: contact name and address, both optional. The greeting and sign-off follow
-   ("Yours sincerely" to a named person), and can be edited.
-3. *Your letter*: one large text box with short tips. It starts with prompts in
-   `[brackets]`, and Cavy warns before download if any are left.
-
-The date is today's unless set. Letters have no share links: a PDF suits them
-better.
 
 **Spelling and grammar.** [Harper](https://writewithharper.com) is written in
 Rust, is Apache-2.0 licensed and runs locally, so CV text still never leaves the
