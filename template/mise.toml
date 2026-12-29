@@ -1,0 +1,14 @@
+[tools]
+typst = "0.15.1"
+
+[env]
+# Use the fonts bundled with the project, so nothing needs installing.
+TYPST_FONT_PATHS = "{{config_root}}/fonts"
+
+[tasks.build]
+description = "Build the CV (CV.pdf)"
+run = "typst compile main.typ CV.pdf"
+
+[tasks.watch]
+description = "Rebuild the CV on save"
+run = "typst watch main.typ CV.pdf"

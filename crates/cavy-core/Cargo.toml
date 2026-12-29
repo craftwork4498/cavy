@@ -1,0 +1,15 @@
+[package]
+name = "cavy-core"
+description = "CV data model, Typst generator, share links and zip export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+miniz_oxide = { version = "0.9", features = ["with-alloc"] }
+base64 = "0.23"
+# Files are stored uncompressed, which avoids another compressor in the wasm.
+zip = { version = "9", default-features = false }

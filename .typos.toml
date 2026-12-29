@@ -1,0 +1,6 @@
+[default.extend-words]
+# Typst names.
+typ = "typ"
+
+[files]
+extend-exclude = ["*.svg", "template/fonts/"]

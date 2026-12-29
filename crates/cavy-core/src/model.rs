@@ -1,0 +1,326 @@
+//! The CV data model, which is also the saved JSON format.
+//!
+//! After the first release, any change that old files would not survive needs a
+//! new [`VERSION`], a migration in [`Cv::from_json`] and a fixture.
+
+use serde::{Deserialize, Serialize};
+
+pub const FORMAT: &str = "cavy";
+pub const VERSION: u32 = 1;
+
+/// A date value meaning "still going".
+pub const PRESENT: &str = "present";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Cv {
+    pub format: String,
+    pub version: u32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contact: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub profile: String,
+    #[serde(default)]
+    pub sections: Vec<Section>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Section {
+    #[serde(default)]
+    pub title: String,
+    /// Kept in the data but left out of the CV.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
+    /// Start this section on a new page.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub page_break: bool,
+    #[serde(flatten)]
+    pub body: Body,
+    /// Folded away in the editor. Never saved.
+    #[serde(skip)]
+    pub collapsed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Body {
+    Employment {
+        #[serde(default)]
+        employers: Vec<Employer>,
+    },
+    Entries {
+        #[serde(default)]
+        entries: Vec<Entry>,
+    },
+    Skills {
+        #[serde(default)]
+        skills: Vec<Skill>,
+    },
+    Text {
+        #[serde(default)]
+        text: String,
+    },
+}
+
+impl Default for Body {
+    fn default() -> Self {
+        Body::Text { text: String::new() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Employer {
+    #[serde(default)]
+    pub company: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
+    /// Newest first.
+    #[serde(default)]
+    pub roles: Vec<Role>,
+    #[serde(skip)]
+    pub collapsed: bool,
+}
+
+/// Dates are `2024-04`, a year, `present`, or any other text.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Role {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub until: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bullets: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Entry {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub organisation: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub until: String,
+    /// Shown after the dates, such as "Distinction".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bullets: Vec<String>,
+    #[serde(skip)]
+    pub collapsed: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Skill {
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub items: String,
+}
+
+fn is_false(b: &bool) -> bool {
+    !b
+}
+
+#[derive(Debug, PartialEq)]
+pub enum LoadError {
+    /// Not JSON, or not a Cavy file.
+    NotCavy,
+    /// Written by a newer version of the app.
+    TooNew,
+    /// A Cavy file with something wrong inside.
+    Damaged(String),
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            LoadError::NotCavy => write!(f, "This isn't a Cavy CV file."),
+            LoadError::TooNew => {
+                write!(f, "This CV was made with a newer version of Cavy. Reload the page to update, then try again.")
+            }
+            LoadError::Damaged(e) => write!(f, "This CV file is damaged ({e})."),
+        }
+    }
+}
+
+impl Cv {
+    /// The fictional example people start from.
+    pub fn example() -> Cv {
+        Cv::from_json(include_str!("example.json")).expect("the example is valid")
+    }
+
+    /// Headings and empty boxes for someone starting from nothing.
+    pub fn blank() -> Cv {
+        let section = |title: &str, body| Section { title: title.into(), body, ..Default::default() };
+        Cv {
+            format: FORMAT.into(),
+            version: VERSION,
+            name: String::new(),
+            contact: vec![String::new(); 3],
+            profile: String::new(),
+            sections: vec![
+                section("Employment", Body::Employment { employers: vec![Employer::blank()] }),
+                section("Education", Body::Entries { entries: vec![Entry::default()] }),
+                section("Skills", Body::Skills { skills: vec![Skill::default()] }),
+                section("Interests", Body::default()),
+            ],
+        }
+    }
+
+    pub fn from_json(json: &str) -> Result<Cv, LoadError> {
+        #[derive(Deserialize)]
+        struct Header {
+            format: String,
+            version: u32,
+        }
+        let header: Header = serde_json::from_str(json).map_err(|_| LoadError::NotCavy)?;
+        if header.format != FORMAT {
+            return Err(LoadError::NotCavy);
+        }
+        if header.version > VERSION {
+            return Err(LoadError::TooNew);
+        }
+        serde_json::from_str(json).map_err(|e| LoadError::Damaged(e.to_string()))
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("a CV always serialises")
+    }
+
+    /// For files, which people may read or edit.
+    pub fn to_json_pretty(&self) -> String {
+        serde_json::to_string_pretty(self).expect("a CV always serialises") + "\n"
+    }
+
+    /// `Sam-Taylor` for "Sam Taylor", or `My` without a name, to start file names.
+    pub fn file_stem(&self) -> String {
+        let words: Vec<String> =
+            self.name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect();
+        if words.is_empty() { "My".into() } else { words.join("-").chars().take(60).collect() }
+    }
+
+    /// A copy to give away: without anything hidden and, if asked, without
+    /// email addresses and phone numbers.
+    pub fn for_sharing(&self, private_contact: bool) -> Cv {
+        let mut cv = self.clone();
+        cv.contact.retain(|c| private_contact || !is_private_contact(c));
+        cv.sections.retain(|s| !s.hidden);
+        for section in &mut cv.sections {
+            match &mut section.body {
+                Body::Employment { employers } => {
+                    employers.retain(|e| !e.hidden);
+                    employers.iter_mut().for_each(|e| e.roles.retain(|r| !r.hidden));
+                }
+                Body::Entries { entries } => entries.retain(|e| !e.hidden),
+                Body::Skills { .. } | Body::Text { .. } => {}
+            }
+        }
+        cv
+    }
+}
+
+impl Employer {
+    pub fn blank() -> Employer {
+        Employer { roles: vec![Role::blank()], ..Default::default() }
+    }
+}
+
+impl Role {
+    pub fn blank() -> Role {
+        Role { until: PRESENT.into(), bullets: vec![String::new()], ..Default::default() }
+    }
+}
+
+/// Whether a contact item looks like an email address or phone number.
+fn is_private_contact(s: &str) -> bool {
+    let digits = s.chars().filter(char::is_ascii_digit).count();
+    let letters = s.chars().filter(|c| c.is_alphabetic()).count();
+    let web = s.contains("://");
+    (s.contains('@') && !web) || (digits >= 7 && letters <= 6 && !web)
+}
+
+/// Read `2024-04` as a year and month.
+pub fn parse_month(s: &str) -> Option<(u16, u8)> {
+    let (y, m) = s.split_once('-')?;
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    if y.len() != 4 || m.len() != 2 || !digits(y) || !digits(m) {
+        return None;
+    }
+    let m: u8 = m.parse().ok()?;
+    (1..=12).contains(&m).then_some((y.parse().ok()?, m))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_round_trips() {
+        for cv in [Cv::example(), Cv::blank()] {
+            assert_eq!(Cv::from_json(&cv.to_json()), Ok(cv.clone()));
+            assert_eq!(Cv::from_json(&cv.to_json_pretty()), Ok(cv));
+        }
+    }
+
+    #[test]
+    fn explains_files_it_cannot_open() {
+        assert_eq!(Cv::from_json("hello"), Err(LoadError::NotCavy));
+        assert_eq!(Cv::from_json("{}"), Err(LoadError::NotCavy));
+        assert_eq!(Cv::from_json(r#"{"format":"other","version":1}"#), Err(LoadError::NotCavy));
+        assert_eq!(Cv::from_json(r#"{"format":"cavy","version":99,"new":[]}"#), Err(LoadError::TooNew));
+        assert!(matches!(
+            Cv::from_json(r#"{"format":"cavy","version":1,"sections":[{"kind":"nope"}]}"#),
+            Err(LoadError::Damaged(_))
+        ));
+    }
+
+    #[test]
+    fn months() {
+        assert_eq!(parse_month("2024-04"), Some((2024, 4)));
+        for bad in ["2024", "2024-13", "2024-00", "2024-4", "+024-04", "present", "", "2024-04-01"] {
+            assert_eq!(parse_month(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn sharing_leaves_out_private_contact() {
+        let mut cv = Cv::blank();
+        cv.contact = ["sam@example.com", "+44 7700 900123", "Exampleton, England", "https://example.com/@sam/12345678"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(cv.for_sharing(false).contact, ["Exampleton, England", "https://example.com/@sam/12345678"]);
+    }
+
+    #[test]
+    fn sharing_leaves_out_hidden_items() {
+        let mut cv = Cv::example();
+        assert_eq!(cv.for_sharing(true), cv);
+        cv.sections[1].hidden = true;
+        let Body::Employment { employers } = &mut cv.sections[0].body else { panic!() };
+        employers[0].roles[0].hidden = true;
+        employers[1].hidden = true;
+        let Body::Entries { entries } = &mut cv.sections[2].body else { panic!() };
+        entries[0].hidden = true;
+        let json = cv.for_sharing(true).to_json();
+        for gone in ["Tidepool", "Lead a team", "Research Software Engineer", "Partial Failure", "hidden"] {
+            assert!(!json.contains(gone), "{gone}");
+        }
+    }
+
+    #[test]
+    fn file_stems() {
+        let mut cv = Cv::blank();
+        assert_eq!(cv.file_stem(), "My");
+        cv.name = " Zoë O'Neil / ../x ".into();
+        assert_eq!(cv.file_stem(), "Zoë-O-Neil-x");
+    }
+}

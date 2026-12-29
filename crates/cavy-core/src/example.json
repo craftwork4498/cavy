@@ -1,0 +1,167 @@
+{
+  "format": "cavy",
+  "version": 1,
+  "name": "Sam Taylor",
+  "contact": [
+    "sam.taylor@example.com",
+    "+44 7700 900123",
+    "Exampleton, England"
+  ],
+  "profile": "Senior Software Engineer with a research background in distributed systems. Experienced in turning research prototypes into reliable production services and leading small teams.",
+  "sections": [
+    {
+      "title": "Employment",
+      "kind": "employment",
+      "employers": [
+        {
+          "company": "Northwind Example Systems Ltd",
+          "roles": [
+            {
+              "title": "Senior Software Engineer",
+              "from": "2024-04",
+              "until": "present",
+              "bullets": [
+                "Lead a team of five building a Rust event-processing platform handling 40,000 messages per second.",
+                "Cut infrastructure costs by 35% by replacing a polling design with a streaming one.",
+                "Introduced design reviews and written decision records, now used by four other teams.",
+                "Mentor two junior engineers and run the technical stage of hiring interviews."
+              ]
+            },
+            {
+              "title": "Software Engineer",
+              "from": "2022-01",
+              "until": "2024-04",
+              "bullets": [
+                "Built and operated Go microservices on Kubernetes, serving 200 business customers.",
+                "Reduced the median CI pipeline time from 24 to 7 minutes through caching and test splitting.",
+                "Led the migration from a single PostgreSQL instance to a replicated cluster with no customer downtime."
+              ]
+            }
+          ]
+        },
+        {
+          "company": "University of Exampleton",
+          "roles": [
+            {
+              "title": "Research Software Engineer",
+              "from": "2019-10",
+              "until": "2021-12",
+              "bullets": [
+                "Developed an open-source simulator for consensus protocols in C++ and Python, used in three published papers.",
+                "Designed and ran reproducible experiments across a 64-node cluster using Slurm and Apptainer.",
+                "Taught a two-day course on testing and version control to 30 PhD students."
+              ]
+            }
+          ]
+        },
+        {
+          "company": "Placeholder Analytics",
+          "roles": [
+            {
+              "title": "Software Engineering Intern",
+              "from": "2018-06",
+              "until": "2018-09",
+              "bullets": [
+                "Built an internal dashboard in TypeScript and React to monitor data quality.",
+                "Added property-based tests to a Python data pipeline, uncovering two long-standing bugs."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Projects",
+      "kind": "entries",
+      "entries": [
+        {
+          "title": "Tidepool",
+          "organisation": "Open source (Rust)",
+          "from": "2023-02",
+          "until": "present",
+          "bullets": [
+            "Command-line tool for replaying and inspecting message-queue traffic, with a plugin system for custom formats.",
+            "Maintain the project, review contributions and publish releases. [example.com/tidepool](https://example.com/tidepool)"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Publications & Talks",
+      "kind": "entries",
+      "entries": [
+        {
+          "title": "Simulating Consensus Under Partial Failure",
+          "organisation": "Journal of Example Systems",
+          "from": "2021",
+          "bullets": [
+            "**S. Taylor**, J. Doe and R. Roe. Introduces a simulator that reproduces rare network faults deterministically."
+          ]
+        },
+        {
+          "title": "Reproducible Experiments on Shared Clusters",
+          "organisation": "Example Workshop on Research Software",
+          "from": "2020",
+          "bullets": [
+            "J. Doe and **S. Taylor**. Best paper award."
+          ]
+        },
+        {
+          "title": "What Production Taught Me About My Research Code",
+          "organisation": "ExampleConf",
+          "from": "2023",
+          "bullets": [
+            "30-minute talk to an audience of 200 engineers and researchers."
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Education",
+      "kind": "entries",
+      "entries": [
+        {
+          "title": "MSc Advanced Computer Science",
+          "organisation": "University of Exampleton",
+          "from": "2018-09",
+          "until": "2019-09",
+          "note": "Distinction"
+        },
+        {
+          "title": "BSc (Hons) Computer Science",
+          "organisation": "Placeholder University",
+          "from": "2015-09",
+          "until": "2018-07",
+          "note": "First"
+        }
+      ]
+    },
+    {
+      "title": "Skills",
+      "kind": "skills",
+      "skills": [
+        {
+          "label": "Languages",
+          "items": "Rust, Go, Python, C++, TypeScript, SQL"
+        },
+        {
+          "label": "Systems & Infrastructure",
+          "items": "Linux, Kubernetes, Docker, PostgreSQL, Kafka, Terraform, GitHub Actions"
+        },
+        {
+          "label": "Research",
+          "items": "Distributed systems, simulation, experiment design, statistical analysis, Slurm, LaTeX"
+        },
+        {
+          "label": "Professional",
+          "items": "Technical leadership, mentoring, design reviews, technical writing, teaching"
+        }
+      ]
+    },
+    {
+      "title": "Interests",
+      "kind": "text",
+      "text": "Bouldering, baking sourdough, and restoring vintage synthesisers"
+    }
+  ]
+}

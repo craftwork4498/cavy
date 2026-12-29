@@ -1,0 +1,16 @@
+[package]
+name = "cavy-worker"
+description = "The Typst compiler as a plain wasm module, driven by worker.js"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+cavy-render.workspace = true
+serde_json.workspace = true
