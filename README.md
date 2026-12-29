@@ -19,7 +19,7 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
   tells you if any are left.
 - **Save and reopen.** Save a document as a file, or back up everything at once.
 - **Share a CV with a link.** It is stored in the link itself, not on a server.
-  Anyone who has the link can read it.
+  Anyone who has the link can read it, unless you protect it with a password.
 - **Take the source.** Download a zip of Typst files to edit on typst.app or
   build on your own computer.
 

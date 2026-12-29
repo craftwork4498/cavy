@@ -2,6 +2,7 @@
 
 mod app;
 mod browser;
+mod crypto;
 mod dialogs;
 mod documents;
 mod editor;

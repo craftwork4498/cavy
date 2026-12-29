@@ -1,16 +1,21 @@
 //! Pop-up dialogs.
 
+use std::time::Duration;
+
 use cavy_core::share;
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
 use crate::browser::*;
+use crate::crypto;
 use crate::library;
 use crate::store::Store;
 
 /// Longer links are refused or cut by some popular chat apps. Discord, for
 /// one, allows 2,000 characters in a message.
 const LONG_LINK: usize = 2000;
+
+const SHORT_PASSWORD: usize = 12;
 
 pub fn modal(title: &'static str, close: impl Fn() + 'static, body: impl IntoView + 'static) -> impl IntoView {
     let node = NodeRef::<leptos::html::Dialog>::new();
@@ -29,26 +34,107 @@ pub fn modal(title: &'static str, close: impl Fn() + 'static, body: impl IntoVie
     }
 }
 
+/// The part of a link after `#`, which takes a moment to make with a password.
+#[derive(Clone, PartialEq)]
+enum Fragment {
+    Ready(String),
+    NoPassword,
+    Working,
+    Failed,
+}
+
 pub fn share_dialog(store: Store, open: RwSignal<bool>) -> impl IntoView {
     let leave_out = RwSignal::new(true);
-    let copied = RwSignal::new(None::<bool>);
+    let protect = RwSignal::new(false);
+    let password = RwSignal::new(crypto::suggest_password());
+    let locked = RwSignal::new(Fragment::Working);
+    // What was last copied, and whether it worked.
+    let copied = RwSignal::new(None::<(&'static str, bool)>);
+
+    let cv = move || store.doc.with(|cv| cv.for_sharing(!leave_out.get()));
+    let latest = StoredValue::new(0u32);
+    Effect::new(move |_| {
+        // Whatever changed, any link still being made is out of date.
+        latest.update_value(|n| *n += 1);
+        if !protect.get() {
+            return locked.set(Fragment::Working);
+        }
+        let (cv, password, this) = (cv(), password.get(), latest.get_value());
+        if password.trim().is_empty() {
+            return locked.set(Fragment::NoPassword);
+        }
+        locked.set(Fragment::Working);
+        // Made slow on purpose, so wait for a pause in typing. It must be ready
+        // before "Copy" is pressed: Safari only allows copying during a click.
+        let current = move || latest.try_get_value() == Some(this);
+        let make = move || {
+            if current() {
+                spawn_local(async move {
+                    let made = crypto::lock(&cv, &password).await;
+                    if current() {
+                        locked.set(made.map_or(Fragment::Failed, |l| Fragment::Ready(l.encode())));
+                    }
+                });
+            }
+        };
+        set_timeout(make, Duration::from_millis(300));
+    });
+    let fragment = Memo::new(move |_| if protect.get() { locked.get() } else { Fragment::Ready(share::encode(&cv())) });
     let link = Memo::new(move |_| {
+        let Fragment::Ready(fragment) = fragment.get() else { return String::new() };
         let base = document().base_uri().ok().flatten().unwrap_or_default();
         let base = base.split(['#', '?']).next().unwrap_or_default();
         let folder = &base[..base.rfind('/').map_or(0, |i| i + 1)];
-        let cv = store.doc.with(|cv| cv.for_sharing(!leave_out.get()));
-        format!("{folder}share/#{}", share::encode(&cv))
+        format!("{folder}share/#{fragment}")
     });
+    let copy_button = move |what: &'static str, label: &'static str, class: &'static str, text: Signal<String>| {
+        view! {
+            <button type="button" class=class disabled=move || text.with(String::is_empty) on:click=move |_| {
+                let text = text.get_untracked();
+                spawn_local(async move { copied.set(Some((what, copy(&text).await))) });
+            }>{move || if copied.get() == Some((what, true)) { "Copied" } else { label }}</button>
+        }
+    };
     let body = view! {
-        <p>"The link contains the CV itself, so "<strong>"anyone who has it can read your CV"</strong>
+        <p>"The link contains the CV itself, so "
+            <strong>{move || if protect.get() {
+                "anyone who has it and the password can read your CV"
+            } else {
+                "anyone who has it can read your CV"
+            }}</strong>
             ", and you can't take it back. Later edits need a new link. Hidden items are left out."</p>
         <label class="check">
             <input type="checkbox" checked=true on:change=move |e| { leave_out.set(event_target_checked(&e)); copied.set(None); } />
             "Leave out email address and phone number"
         </label>
+        <label class="check">
+            <input type="checkbox" on:change=move |e| { protect.set(event_target_checked(&e)); copied.set(None); } />
+            "Protect with a password"
+        </label>
+        <div class="field" hidden=move || !protect.get()>
+            <label for="share-password">"Password"</label>
+            <div class="with-button">
+                <input id="share-password" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"
+                    aria-describedby="share-password-hint"
+                    prop:value=move || password.get()
+                    on:input=move |e| { password.set(event_target_value(&e)); copied.set(None); } />
+                {copy_button("password", "Copy password", "subtle", password.into())}
+            </div>
+            <p id="share-password-hint" class="hint">{move || if password.with(|p| p.trim().chars().count() < SHORT_PASSWORD) {
+                "This is short. Anyone with the link can try as many passwords as they like, so a longer one is safer."
+            } else {
+                "Send it separately from the link, such as in another app. Cavy doesn't keep it, so it can't be recovered."
+            }}</p>
+        </div>
         <div class="field">
             <label for="share-link">"Link"</label>
             <input id="share-link" type="text" readonly prop:value=move || link.get()
+                placeholder=move || match fragment.get() {
+                    Fragment::Ready(_) => "",
+                    Fragment::Working => "Encrypting…",
+                    Fragment::NoPassword => "Enter a password first",
+                    Fragment::Failed => "This browser couldn't encrypt the CV",
+                }
                 on:focus=|e| { event_target::<web_sys::HtmlInputElement>(&e).select() } />
         </div>
         {move || (link.with(String::len) > LONG_LINK).then(|| view! {
@@ -56,12 +142,10 @@ pub fn share_dialog(store: Store, open: RwSignal<bool>) -> impl IntoView {
         })}
         <div class="row end">
             <button type="button" class="subtle" on:click=move |_| open.set(false)>"Close"</button>
-            <button type="button" class="primary" on:click=move |_| {
-                let text = link.get_untracked();
-                spawn_local(async move { copied.set(Some(copy(&text).await)) });
-            }>{move || if copied.get() == Some(true) { "Copied" } else { "Copy link" }}</button>
+            {copy_button("link", "Copy link", "primary", link.into())}
         </div>
-        <p class="hint" role="status">{move || (copied.get() == Some(false)).then_some("Couldn't copy. Select the link and copy it yourself.")}</p>
+        <p class="hint" role="status">{move || copied.get().filter(|(_, worked)| !worked)
+            .map(|(what, _)| format!("Couldn't copy. Select the {what} and copy it yourself."))}</p>
     };
     modal("Share your CV", move || open.set(false), body)
 }

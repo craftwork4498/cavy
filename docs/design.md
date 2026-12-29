@@ -25,6 +25,7 @@ a general Typst editor (typst.app already does that well).
 | Saved format | Versioned JSON | Easy to inspect, and serde does the work |
 | Several documents | One `localStorage` entry each, no index | Nothing to fall out of step, and two tabs can't overwrite a shared list |
 | Share link | Compressed JSON in the URL fragment | Needs no storage, and the server never sees it |
+| Link passwords | PBKDF2 and AES-GCM from the browser's Web Crypto | Well tested, and adds nothing to the download |
 
 The main alternative was TypeScript with typst.ts. Its UI libraries are more
 mature, but it would split the data model across two languages and add a
@@ -237,6 +238,26 @@ rough guide, the text of the example CV is 2,500 characters compressed against
 - Some chat apps refuse or cut long links. The dialog warns above 2,000
   characters, which is Discord's message limit. Even the example CV is just over.
 - Decompression stops at a fixed size, so a hostile link can't exhaust memory.
+
+**Password-protected link.** `/share/#2.<payload>`. The compressed JSON is encrypted
+before it is encoded. The payload is the length of the encrypted data (4 bytes, big
+endian), a salt (16), a nonce (12), then the data with its AES-GCM tag.
+
+- The key comes from the password through PBKDF2 with SHA-256 and 600,000 rounds, as
+  OWASP advises. Salt and nonce are new for every link. Argon2id would resist
+  graphics cards better, but browsers don't have it built in. The version number
+  leaves room to change.
+- There is no server to limit guesses, so a weak password can be broken by anyone
+  with the link. The dialog therefore suggests a random one (60 bits), and warns
+  about any under 12 characters.
+- The password is trimmed and put in Unicode NFC form, because keyboards differ in
+  how they type accents. It is never stored or put in the link.
+- The length shows when a link was cut short, which would otherwise look like a
+  wrong password.
+- The page says nothing about the CV until it is unlocked. The size of the link
+  still hints at the size of the CV.
+- A password doesn't expire, and a reader can still pass the CV on.
+- Web Crypto needs HTTPS or `localhost`.
 
 **Autosave.** Every change is saved in `localStorage` straight away, with a
 visible "Clear my data" button for shared computers.

@@ -62,11 +62,13 @@ template.
 - [ ] Strict Content Security Policy, with no third-party requests
 - [ ] Accessibility pass: keyboard, screen reader and contrast
 - [ ] Test in Firefox, Chrome and Safari, including mobile
-- [ ] Freeze schema version 1, for CVs and letters, and share codec version 1 with fixtures
+- [ ] Freeze schema version 1, for CVs and letters, and share codec versions 1 and
+      2, with fixtures
 - [ ] Privacy note in the app
 - [x] Show a warning when a document is changed in another tab
 - [x] Several documents, with shared details that each can override
 - [x] Back up and restore everything
+- [x] Password-protected share links
 
 ## M5: After the MVP
 

@@ -2,10 +2,12 @@
 // Screenshots go to e2e/shots/.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, normalize } from "node:path";
+import { inflateRawSync } from "node:zlib";
 import { firefox } from "playwright";
 
 const root = new URL("..", import.meta.url).pathname;
@@ -35,7 +37,8 @@ let failed = 0;
 async function open(options = {}, url = site) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: "dark", acceptDownloads: true, ...options });
   const page = await context.newPage();
-  page.setDefaultTimeout(15000);
+  // Generous, as the tests share the processor and CI machines are slow.
+  page.setDefaultTimeout(30000);
   // Reloading cancels downloads, which Firefox reports as an error.
   const report = (text) => text.includes("NS_BINDING_ABORTED") || problems.push(text);
   page.on("pageerror", (e) => report(String(e)));
@@ -57,7 +60,8 @@ const file = (page, name) => page.locator("summary").click().then(() => page.loc
 
 async function download(page, action) {
   const [d] = await Promise.all([page.waitForEvent("download"), action()]);
-  const path = join(temp, d.suggestedFilename());
+  // Tests run together, and often download files of the same name.
+  const path = join(mkdtempSync(join(temp, "download-")), d.suggestedFilename());
   await d.saveAs(path);
   return path;
 }
@@ -259,6 +263,68 @@ const tests = {
     const broken = await open({}, link.slice(0, 200));
     await broken.getByText("This link is incomplete").waitFor();
     assert.ok(requests.every((r) => !r.includes(link.slice(-40))), "CV data reached the server");
+  },
+
+  async "a share link can need a password"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    const field = page.locator("#share-link");
+    const plain = await field.inputValue();
+    const ready = async (not) => {
+      await page.waitForFunction((not) => document.querySelector("#share-link").value.includes("/share/#2.") && document.querySelector("#share-link").value !== not, not);
+      return field.inputValue();
+    };
+    await page.getByLabel("Protect with a password").check();
+    const start = Date.now();
+    const first = await ready();
+    console.log(`   encrypted after ${Date.now() - start} ms, ${first.length} characters against ${plain.length}`);
+    assert.match(await page.locator("#share-password").inputValue(), /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+    await page.screenshot({ path: join(shots, "share-password.png") });
+
+    await page.locator("#share-password").fill(" ");
+    await page.waitForFunction(() => document.querySelector("#share-link").value === "");
+    assert.ok(await page.getByRole("button", { name: "Copy link" }).isDisabled());
+    // The last letter is e and a separate accent, as some keyboards type it.
+    await page.locator("#share-password").fill("Short cafe\u0301");
+    await page.getByText("This is short").waitFor();
+    const link = await ready(first);
+    await page.getByLabel("Leave out email").uncheck();
+    const withContact = await ready(link);
+    await page.getByLabel("Protect with a password").uncheck();
+    assert.ok((await field.inputValue()).includes("/share/#1."));
+
+    // Read it without our code, to check that it is the encryption we say it is.
+    const read = (link, password) => {
+      const bytes = Buffer.from(link.split("#2.")[1], "base64url");
+      const [salt, nonce, data, tag] = [bytes.subarray(4, 20), bytes.subarray(20, 32), bytes.subarray(32, -16), bytes.subarray(-16)];
+      const cipher = createDecipheriv("aes-256-gcm", pbkdf2Sync(password, salt, 600_000, 32, "sha256"), nonce).setAuthTag(tag);
+      return JSON.parse(inflateRawSync(Buffer.concat([cipher.update(data), cipher.final()])));
+    };
+    assert.doesNotMatch(JSON.stringify(read(link, "Short café")), /@example\.com/);
+    assert.match(JSON.stringify(read(withContact, "Short café")), /@example\.com/);
+    assert.throws(() => read(link, "short café"));
+
+    const other = await open({}, link);
+    await other.getByText("This CV needs a password").waitFor();
+    assert.doesNotMatch(await other.title(), /Sam/);
+    await other.locator("#password").fill("short café");
+    await other.keyboard.press("Enter");
+    await other.getByText("That password doesn't open this CV").waitFor();
+    await other.screenshot({ path: join(shots, "locked.png") });
+    await other.locator("#password").fill("Short café ");
+    await other.keyboard.press("Enter");
+    await rendered(other);
+    assert.match(await pdfText(other), /Sam Taylor/);
+    assert.equal(await other.evaluate(() => localStorage.length), 0);
+    await other.getByRole("button", { name: "Edit a copy" }).click();
+    await other.waitForURL(`${site}#edit-*`);
+
+    const cut = await open({ viewport: { width: 390, height: 844 } }, link.slice(0, -40));
+    await cut.getByText("This link is incomplete").waitFor();
+    const phone = await open({ viewport: { width: 390, height: 844 }, colorScheme: "light" }, link);
+    await phone.locator("#password").waitFor();
+    await phone.screenshot({ path: join(shots, "phone-locked.png") });
   },
 
   async "several documents share your details"() {

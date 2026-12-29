@@ -15,9 +15,13 @@ wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 console_error_panic_hook = "0.1"
 web-sys = { version = "0.3", features = [
+  "AesDerivedKeyParams",
+  "AesGcmParams",
   "Blob",
   "BlobPropertyBag",
   "Clipboard",
+  "Crypto",
+  "CryptoKey",
   "DataTransfer",
   "DomTokenList",
   "File",
@@ -33,9 +37,11 @@ web-sys = { version = "0.3", features = [
   "MessageEvent",
   "Navigator",
   "NodeList",
+  "Pbkdf2Params",
   "Response",
   "Storage",
   "StorageEvent",
+  "SubtleCrypto",
   "Url",
   "Window",
   "Worker",
