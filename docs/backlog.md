@@ -75,6 +75,7 @@ template.
 ## M5: After the MVP
 
 - [x] Cover letters
+- [x] Click the page to go to its field, and mark the field in use on the page
 - [x] Measure what Harper would cost (see the design)
 - [ ] Spelling and grammar checking with Harper: off until asked for, on prose only,
       with the filter in the design, British English and a personal dictionary

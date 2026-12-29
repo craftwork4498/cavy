@@ -2,8 +2,9 @@
 
 use std::time::Duration;
 
-use cavy_core::{Cv, Doc, Letter, project};
+use cavy_core::{Body, Cv, Doc, Letter, project};
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::KeyboardEvent;
 
@@ -11,6 +12,7 @@ use crate::app::{Action, App, Notice, save_as_file, theme_button};
 use crate::browser::*;
 use crate::dialogs::{modal, share_dialog};
 use crate::documents::{duplicate, title_or};
+use crate::follow::{Follow, Spot, focus, show_marked, spot_of};
 use crate::form::form;
 use crate::letter::letter_form;
 use crate::library;
@@ -35,6 +37,11 @@ pub trait Editable: Doc {
         vec![]
     }
 
+    /// Open the parts of the form around a field. Returns whether any were folded.
+    fn unfold(&mut self, _field: &str) -> bool {
+        false
+    }
+
     /// Items for the File menu.
     fn menu(_: App, _: Store<Self>) -> AnyView {
         ().into_any()
@@ -51,6 +58,23 @@ impl Editable for Cv {
 
     fn share(store: Store, open: RwSignal<bool>) -> Option<AnyView> {
         Some(share_dialog(store, open).into_any())
+    }
+
+    fn unfold(&mut self, field: &str) -> bool {
+        // Such as `s2-e0-title`.
+        let mut parts = field.split('-');
+        let mut index = |letter| parts.next()?.strip_prefix(letter)?.parse::<usize>().ok();
+        let Some(section) = index('s').and_then(|i| self.sections.get_mut(i)) else { return false };
+        let mut folded = std::mem::take(&mut section.collapsed);
+        if let Some(j) = index('e') {
+            let item = match &mut section.body {
+                Body::Employment { employers } => employers.get_mut(j).map(|e| &mut e.collapsed),
+                Body::Entries { entries } => entries.get_mut(j).map(|e| &mut e.collapsed),
+                Body::Skills { .. } | Body::Text { .. } => None,
+            };
+            folded |= item.is_some_and(std::mem::take);
+        }
+        folded
     }
 
     fn menu(app: App, store: Store) -> AnyView {
@@ -89,6 +113,27 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
     let sharing = RwSignal::new(false);
     let unfinished = RwSignal::new(vec![]);
     let show_preview = RwSignal::new(false);
+
+    let at = RwSignal::new(None);
+    let go = Callback::new(move |spot: Spot| {
+        show_preview.set(false);
+        let mut folded = false;
+        store.doc.update_untracked(|d| folded = d.unfold(&spot.field));
+        if folded {
+            store.fold(spot.field.clone(), |_| {});
+        }
+        // After the form has been rebuilt, which also moves the focus.
+        after_layout(move || {
+            fit_all();
+            focus(&spot);
+        });
+    });
+    let track = move |target: Option<web_sys::EventTarget>| {
+        let spot = target.and_then(|t| t.dyn_into().ok()).and_then(|t| spot_of(&t));
+        if spot.is_some() && at.with_untracked(|a| *a != spot) {
+            at.set(spot);
+        }
+    };
 
     // Render shortly after typing stops, or straight away the first time.
     let timer = StoredValue::new(None::<TimeoutHandle>);
@@ -155,15 +200,20 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
             <button type="button" class:active=move || !show_preview.get() aria-pressed=move || (!show_preview.get()).to_string()
                 on:click=move |_| { show_preview.set(false); after_layout(fit_all); }>"Edit"</button>
             <button type="button" class:active=move || show_preview.get() aria-pressed=move || show_preview.get().to_string()
-                on:click=move |_| show_preview.set(true)>"Preview"</button>
+                on:click=move |_| { show_preview.set(true); after_layout(|| { show_marked(); }); }>"Preview"</button>
         </nav>
         <main class="editor" class:show-preview=move || show_preview.get()>
-            <div class="form form-column" id="form">
+            <div class="form form-column" id="form"
+                on:focusin=move |e| track(e.target())
+                // The cursor may move to another paragraph.
+                on:click=move |e| track(e.target())
+                on:keyup=move |e| track(e.target())
+            >
                 <h1 class="unseen" id="page-heading" tabindex="-1">{move || format!("Edit {}", title_or(&store.title.get(), D::UNTITLED))}</h1>
                 {D::form(store)}
             </div>
             // Focusable, so that it can be scrolled from the keyboard.
-            <div class="preview" role="region" aria-label="Preview" tabindex="0">{preview(engine)}</div>
+            <div class="preview" role="region" aria-label="Preview" tabindex="0">{preview(engine, Some(Follow { at, go }))}</div>
         </main>
         {move || sharing.get().then(|| D::share(store, sharing))}
         {move || {

@@ -103,6 +103,24 @@ The preview is one SVG per page, shown through `<img>` with a blob URL. That
 isolates it from the page's styles and scripts. The PDF is exported only when
 asked for.
 
+### Following between the form and the page
+
+Clicking the page goes to the field behind it, and going to a field marks its place on
+the page. Nothing is added to the Typst files for this, so the zip stays clean:
+
+1. The generator notes which part of each file came from which field (`File::fields`).
+2. Typst remembers the source of every piece of text. The engine returns those, with
+   their positions, beside the pages (`Renderer::marks`).
+3. `places.rs` joins the two. Clicks take the nearest place, if one is close.
+
+- Typst only traces content, not strings, so titles are passed as `[Title]`. The name
+  has to be a string, for the PDF's title, and is matched by where the design shows it.
+- Dates can't be traced at all. They belong to the title before them.
+- A letter's text is one field, so its places also hold the paragraph.
+- The preview scrolls once for each field, and only if its place is out of view, so
+  that it doesn't fight someone reading elsewhere.
+- It is a shortcut for the mouse and touch. The form alone is enough for everyone else.
+
 ## Data model
 
 A CV is a header plus an ordered list of sections, which mirrors the template.
@@ -280,6 +298,8 @@ Narrow screens switch between Edit and Preview tabs.
 - Deleting a document offers undo instead of asking first.
 - Sections are collapsible cards. Reorder by dragging, or with up and down
   buttons that also work from a keyboard.
+- Clicking the preview goes to that field, opening its section if it is folded. The
+  field in use is marked on the page. On a narrow screen, a tap returns to the form.
 - Bullets behave like a list editor: Enter adds one, Backspace on an empty one
   removes it, and pasting several lines makes several bullets.
 - Undo and redo cover every change, so delete doesn't need a confirmation.

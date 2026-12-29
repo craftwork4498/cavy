@@ -12,7 +12,7 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
 ## What it does
 
 - **Live preview.** [Typst](https://typst.app) runs in the browser, so the
-  preview is the same document as the PDF.
+  preview is the same document as the PDF. Click any part of it to edit that part.
 - **Several CVs.** Tailor one to each job. They share your name and contact
   details, unless you give one its own.
 - **Cover letters.** They match your CV and start with prompts to replace. Cavy

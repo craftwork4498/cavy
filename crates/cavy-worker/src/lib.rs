@@ -35,11 +35,18 @@ pub extern "C" fn add_font() {
     FONTS.lock().unwrap().push(std::mem::take(&mut INPUT.lock().unwrap()));
 }
 
-/// The input is JSON: a list of `[path, text]`. The output is a JSON list of
-/// one SVG per page.
+/// The input is JSON: a list of `[path, text]`. The output is JSON too: `pages` has
+/// an SVG for each, and `marks` says where the text on them came from. The page
+/// passes `marks` straight on, so it is a string of JSON itself.
 #[unsafe(no_mangle)]
 pub extern "C" fn render_svg() -> isize {
-    finish(compile().map(|doc| serde_json::to_vec(&svg_pages(&doc)).expect("strings serialise")))
+    finish(compile().map(|doc| {
+        let renderer = RENDERER.lock().unwrap();
+        let marks = renderer.as_ref().map(|r| r.marks(&doc)).unwrap_or_default();
+        let marks: Vec<_> = marks.into_iter().map(|m| (m.page, m.path, m.range.start, m.range.end, m.area)).collect();
+        let marks = serde_json::to_string(&marks).expect("numbers and strings serialise");
+        serde_json::json!({ "pages": svg_pages(&doc), "marks": marks }).to_string().into_bytes()
+    }))
 }
 
 /// As [`render_svg`], but the output is a PDF.

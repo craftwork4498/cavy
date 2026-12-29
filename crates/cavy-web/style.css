@@ -148,6 +148,16 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; backgr
 .preview-bar { position: sticky; top: 0; z-index: 1; padding: 8px 16px; min-height: 38px; font-size: 13px; color: var(--muted);
   background: var(--panel-2); border-bottom: 1px solid var(--border); }
 .pages { display: flex; flex-direction: column; gap: 16px; padding: 16px; max-width: 900px; margin: 0 auto; }
+.sheet { position: relative; }
+.marks { position: absolute; inset: 0; }
+.marks.clickable { cursor: pointer; }
+/* Always on white paper, whatever the theme. */
+.here, .over { position: absolute; border-radius: 3px; outline: 3px solid transparent; }
+.here { background: rgba(232, 163, 61, .22); outline-color: rgba(232, 163, 61, .22); }
+.over { background: rgba(9, 105, 218, .1); outline-color: rgba(9, 105, 218, .1); }
+@media (prefers-reduced-motion: no-preference) {
+  .preview { scroll-behavior: smooth; }
+}
 .page { display: block; width: 100%; aspect-ratio: 210 / 297; background: #fff; box-shadow: 0 2px 12px var(--shadow); }
 .loading { display: flex; align-items: center; gap: 10px; }
 progress { accent-color: var(--accent); flex: 1; max-width: 240px; }

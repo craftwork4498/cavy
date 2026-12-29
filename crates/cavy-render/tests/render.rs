@@ -316,3 +316,72 @@ fn formatting_compiles_in_any_position() {
     let cv = Cv { sections: vec![Section { body: Body::Entries { entries }, ..Default::default() }], ..Cv::blank() };
     assert_eq!(text(&render(&mut r, &cv)).replace('•', ""), format!("T{}", squash(&want)));
 }
+
+fn places(r: &mut Renderer, doc: &impl Doc) -> Vec<cavy_core::places::Place> {
+    use cavy_core::places::{Area, Mark, places};
+    let page = render(r, doc);
+    let mark = |m: cavy_render::Mark| {
+        let [x, y, w, h] = m.area;
+        Mark { page: m.page, path: m.path, start: m.range.start, end: m.range.end, area: Area { x, y, w, h } }
+    };
+    places(&doc.typst_files("29 December 2026"), r.marks(&page).into_iter().map(mark).collect())
+}
+
+/// Every field with something in it has a place, in the order of the page.
+#[test]
+fn fields_are_found_on_the_page() {
+    let mut r = renderer();
+    let mut cv = Cv::example();
+    cv.sections[1].hidden = true;
+    let found = places(&mut r, &cv);
+    let fields = |from: &str| -> Vec<&str> {
+        let mut ids: Vec<_> = found.iter().map(|p| p.field.as_str()).filter(|f| f.starts_with(from)).collect();
+        ids.dedup();
+        ids
+    };
+    assert_eq!(fields("")[..5], ["name", "contact-0", "contact-1", "contact-2", "profile"]);
+    // Two roles share a company, which shows the dates of both.
+    assert_eq!(
+        fields("s0-e0")[..6],
+        ["s0-e0-company", "s0-e0-r0-from", "s0-e0-r0-title", "s0-e0-r0-from", "s0-e0-r0-b0", "s0-e0-r0-b1"]
+    );
+    assert_eq!(fields("s0-e2")[..4], ["s0-e2-r0-title", "s0-e2-company", "s0-e2-r0-from", "s0-e2-r0-b0"]);
+    assert_eq!(fields("s1"), [""; 0]);
+    assert_eq!(fields("s3-e0"), ["s3-e0-title", "s3-e0-org", "s3-e0-from", "s3-e0-note"]);
+    assert_eq!(fields("s4-k0"), ["s4-k0", "s4-k0-items"]);
+    assert!(found.iter().all(|p| p.page == 0 && p.area.x > 0.05 && p.area.x + p.area.w < 0.95 && p.area.h < 0.04));
+
+    let Body::Skills { columns, .. } = &mut cv.sections[4].body else { panic!("skills") };
+    *columns = 2;
+    let found = places(&mut r, &cv);
+    assert_eq!(found.iter().filter(|p| p.field == "s4-k0-items").count(), 6);
+}
+
+#[test]
+fn letter_fields_are_found_on_the_page() {
+    let letter = Letter {
+        name: "Ada".into(),
+        contact: vec![String::new(), "a@example.com".into()],
+        company: "Acme".into(),
+        job_title: "Engineer".into(),
+        address: "\n1 Road".into(),
+        body: "One [company].\n\nTwo.\nThree.".into(),
+        ..Letter::starter()
+    };
+    let found: Vec<_> = places(&mut renderer(), &letter).into_iter().map(|p| (p.field, p.line)).collect();
+    let want = [
+        ("name", None),
+        ("contact-1", None),
+        ("company", None),
+        ("address", Some(1)),
+        ("date", None),
+        ("job-title", None),
+        ("greeting", None),
+        ("body", Some(0)),
+        ("body", Some(2)),
+        ("body", Some(3)),
+        ("closing", None),
+        ("name", None),
+    ];
+    assert_eq!(found, want.map(|(f, l)| (f.to_owned(), l)));
+}

@@ -119,7 +119,7 @@ fn shared_cv(engine: Engine, cv: Cv) -> impl IntoView {
         })}
         <main class="viewer">
             <p class="unseen">"The pages below are pictures. To read them with a screen reader, use Download PDF or Edit a copy."</p>
-            <div class="preview" role="region" aria-label="The CV" tabindex="0">{preview(engine)}</div>
+            <div class="preview" role="region" aria-label="The CV" tabindex="0">{preview(engine, None)}</div>
         </main>
     }
 }

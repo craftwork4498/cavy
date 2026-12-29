@@ -1,7 +1,9 @@
 //! Talks to the Typst engine in `worker.js`.
 
 use cavy_core::Doc;
+use cavy_core::places::{Area, Mark, Place, places};
 use cavy_core::project::FONTS;
+use cavy_core::typst::File;
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{HtmlMetaElement, MessageEvent, Url, Worker};
@@ -22,13 +24,17 @@ pub struct Engine {
     pub status: RwSignal<Status>,
     /// One image URL per page of the last good render.
     pub pages: RwSignal<Vec<String>>,
+    /// Where each field is on those pages.
+    pub places: RwSignal<Vec<Place>>,
     pub error: RwSignal<Option<String>>,
     pub rendering: RwSignal<bool>,
     /// The file name of a PDF being made.
     pub pdf: RwSignal<Option<String>>,
     worker: StoredValue<Option<Worker>, LocalStorage>,
     /// A newer version to render once the current one is done.
-    next: StoredValue<Option<String>>,
+    next: StoredValue<Option<Vec<File>>>,
+    /// The files being rendered.
+    current: StoredValue<Vec<File>>,
     /// The render under way is of a document no longer shown.
     discard: StoredValue<bool>,
     /// Images already replaced, kept until the new ones have been drawn.
@@ -40,11 +46,13 @@ impl Engine {
         let engine = Engine {
             status: RwSignal::new(Status::Loading(0.0)),
             pages: RwSignal::new(vec![]),
+            places: RwSignal::new(vec![]),
             error: RwSignal::new(None),
             rendering: RwSignal::new(false),
             pdf: RwSignal::new(None),
             worker: StoredValue::new_local(None),
             next: StoredValue::new(None),
+            current: StoredValue::new(vec![]),
             discard: StoredValue::new(false),
             stale: StoredValue::new(vec![]),
         };
@@ -87,6 +95,7 @@ impl Engine {
                 let _ = Url::revoke_object_url(&page);
             }
         });
+        self.places.set(vec![]);
         self.error.set(None);
         self.next.set_value(None);
         self.discard.set_value(self.rendering.get_untracked());
@@ -95,26 +104,33 @@ impl Engine {
     /// Render the preview. If one is already being made, only the newest
     /// request waits for it.
     pub fn render(self, doc: &impl Doc) {
-        let files = files_json(doc);
+        let files = doc.typst_files(&today());
         if self.rendering.get_untracked() {
             self.next.set_value(Some(files));
         } else {
             self.rendering.set(true);
-            self.send("svg", &files);
+            self.send_svg(files);
         }
+    }
+
+    fn send_svg(self, files: Vec<File>) {
+        self.send("svg", &files);
+        self.current.set_value(files);
     }
 
     pub fn download_pdf(self, doc: &impl Doc) {
         if self.pdf.get_untracked().is_none() {
             self.pdf.set(Some(format!("{}.pdf", doc.export_name())));
-            self.send("pdf", &files_json(doc));
+            self.send("pdf", &doc.typst_files(&today()));
         }
     }
 
-    fn send(self, kind: &str, files: &str) {
+    fn send(self, kind: &str, files: &[File]) {
+        let files: Vec<_> = files.iter().map(|f| (&f.path, &f.text)).collect();
+        let files = serde_json::to_string(&files).expect("strings serialise");
         self.worker.with_value(|w| {
             if let Some(w) = w {
-                post(w, &[("type", kind.into()), ("files", files.into())]);
+                post(w, &[("type", kind.into()), ("files", files.as_str().into())]);
             }
         });
     }
@@ -133,6 +149,7 @@ impl Engine {
                 let pages = js_sys::Array::from(&get("pages"));
                 let urls = pages.iter().filter_map(|p| blob_url(p.as_string()?.as_bytes(), "image/svg+xml")).collect();
                 let replaced = self.pages.get_untracked();
+                self.places.set(self.current.with_value(|files| places(files, read_marks(&text("marks")))));
                 self.pages.set(urls);
                 self.error.set(None);
                 self.stale.update_value(|stale| {
@@ -173,15 +190,17 @@ impl Engine {
         let mut next = None;
         self.next.update_value(|n| next = n.take());
         match next {
-            Some(files) => self.send("svg", &files),
+            Some(files) => self.send_svg(files),
             None => self.rendering.set(false),
         }
     }
 }
 
-fn files_json(doc: &impl Doc) -> String {
-    let files: Vec<_> = doc.typst_files(&today()).into_iter().map(|f| (f.path, f.text)).collect();
-    serde_json::to_string(&files).expect("strings serialise")
+fn read_marks(json: &str) -> Vec<Mark> {
+    type Raw = (usize, String, usize, usize, [f64; 4]);
+    let marks: Vec<Raw> = serde_json::from_str(json).unwrap_or_default();
+    let area = |[x, y, w, h]: [f64; 4]| Area { x, y, w, h };
+    marks.into_iter().map(|(page, path, start, end, a)| Mark { page, path, start, end, area: area(a) }).collect()
 }
 
 fn post(worker: &Worker, fields: &[(&str, JsValue)]) {

@@ -22,7 +22,7 @@ It is not a release, but version 1 of the file and link formats is frozen.
 | `crates/cavy-core` | Data model, Markdown subset, Typst generator, share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
-| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs` |
+| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `follow.rs` links the form and the preview |
 | `template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
 | `scripts/post-build.sh` | Run by trunk: builds the engine and adds `/share/` |
 | `e2e/` | Browser tests with Playwright |
@@ -91,6 +91,9 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
   new link version instead.
 - **The released page has a Content Security Policy** (`scripts/post-build.sh`), but
   `mise run web` doesn't. Test new scripts, styles or requests in a release build.
+- **Field ids are shared.** `typst.rs` in `cavy-core` names fields by their id in the
+  form, such as `s0-e1-title`. Change both together, and pass text to the design with
+  `content`, not `string`, or clicks on it won't find its field.
 - **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and
   `template/mise.toml` together.
 - **Anything parsing user text must be linear.** A share link can contain up to

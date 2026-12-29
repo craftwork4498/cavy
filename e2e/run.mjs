@@ -595,6 +595,75 @@ const tests = {
     expected.push(/Content.Security.Policy|Refused to|blocked/i);
   },
 
+  async "the page and the form follow each other"() {
+    // Without smooth scrolling, places can be measured straight away.
+    const page = await open({ reducedMotion: "reduce" });
+    await choose(page, "Start from the example");
+    await rendered(page);
+    const focused = (id) => page.waitForFunction((id) => document.activeElement.id === id, id);
+    const marked = async () => {
+      // Scrolling to it happens on the next frame.
+      await page.waitForTimeout(100);
+      return page.locator(".here").evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()));
+    };
+    // Click the middle of what a field marks, with the focus elsewhere.
+    const clickMark = async (id) => {
+      await page.locator(`#${id}`).focus();
+      await page.locator(".here").first().waitFor();
+      const [box] = await marked();
+      await page.locator("#doc-title").focus();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await focused(id);
+      return box;
+    };
+    for (const id of ["name", "contact-1", "profile", "s0-title", "s0-e0-company", "s0-e0-r1-title", "s0-e0-r1-b2", "s0-e2-company", "s3-e0-note", "s4-k1-items"]) {
+      await clickMark(id);
+    }
+    // Dates, from either end.
+    await page.locator("#s0-e1-r0-until").focus();
+    await page.locator(".here").first().waitFor();
+    const [dates] = await marked();
+    await page.mouse.click(dates.x + dates.width / 2, dates.y + dates.height / 2);
+    await focused("s0-e1-r0-from");
+    await page.screenshot({ path: join(shots, "follow.png") });
+
+    // It opens what is folded.
+    const box = await clickMark("s0-e1-r0-b1");
+    await page.locator("#s0-e1-fold").click();
+    await page.locator("#s0-fold").click();
+    await page.locator("#s0-e1-r0-b1").waitFor({ state: "detached" });
+    await page.mouse.click(box.x + 20, box.y + box.height / 2);
+    await focused("s0-e1-r0-b1");
+    assert.ok(await page.locator("#s0-e1-r0-b1").evaluate((el) => el.getBoundingClientRect().top > 60 && el.getBoundingClientRect().bottom < innerHeight));
+
+    // Going to a field on another page scrolls to it.
+    await page.getByLabel("Start on a new page").last().check();
+    await page.getByText("2 pages", { exact: true }).waitFor();
+    await page.locator("#s5-text").focus();
+    await page.waitForFunction(() => document.querySelector(".preview").scrollTop > 300);
+    await page.locator("#name").focus();
+    await page.waitForFunction(() => document.querySelector(".preview").scrollTop < 100);
+    // Margins do nothing.
+    const sheet = await page.locator(".sheet").first().boundingBox();
+    await page.mouse.click(sheet.x + 10, sheet.y + 10);
+    await page.waitForTimeout(100);
+    assert.ok(await page.evaluate(() => document.activeElement.matches(".preview")));
+
+    // A letter's text is one box, so the cursor goes to the paragraph.
+    await file(page, "Write a cover letter");
+    await page.waitForFunction(() => document.querySelector("#body"));
+    await page.locator("#body").fill("First.\n\nSecond one.\n\nThird.");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.waitForFunction(() => document.querySelectorAll(".here").length === 1);
+    const [second] = await marked();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.waitForFunction((y) => document.querySelector(".here")?.getBoundingClientRect().y < y - 5, second.y);
+    await page.mouse.click(second.x + second.width / 2, second.y + second.height / 2);
+    await page.waitForFunction(() => document.querySelector("#body").selectionStart === 8);
+  },
+
   async "works from the keyboard"() {
     const page = await open();
     const focused = (test) => page.waitForFunction(test);
@@ -702,6 +771,11 @@ const tests = {
     await rendered(page);
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(shots, "phone-preview.png") });
+    // Tapping the page goes back to the form.
+    const sheet = await page.locator(".sheet").first().boundingBox();
+    const at = [sheet.x + sheet.width * 0.2, sheet.y + sheet.height * 0.064];
+    await (engine === "firefox" ? page.mouse.click(...at) : page.touchscreen.tap(...at));
+    await page.waitForFunction(() => document.activeElement.id === "name");
     await toDocuments(page);
     await page.screenshot({ path: join(shots, "phone-documents.png") });
     await page.getByRole("link", { name: "More by craftwork4498" }).scrollIntoViewIfNeeded();

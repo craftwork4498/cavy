@@ -4,6 +4,7 @@ pub mod letter;
 pub mod library;
 pub mod markup;
 pub mod model;
+pub mod places;
 pub mod project;
 pub mod share;
 pub mod typst;

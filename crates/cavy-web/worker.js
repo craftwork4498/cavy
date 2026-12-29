@@ -3,7 +3,7 @@
 //
 // In:  {type: "init", engine, size, fonts}, then {type: "svg" | "pdf", files}
 // Out: {type: "progress", value}, {type: "ready"},
-//      {type: "svg", pages}, {type: "pdf", bytes}, {type: "error", of, message}
+//      {type: "svg", pages, marks}, {type: "pdf", bytes}, {type: "error", of, message}
 
 let engine; // The exports of a running instance.
 let module;
@@ -31,7 +31,7 @@ self.onmessage = async ({ data }) => {
     if (data.type === "pdf") {
       postMessage({ type: "pdf", bytes }, [bytes.buffer]);
     } else {
-      postMessage({ type: "svg", pages: JSON.parse(new TextDecoder().decode(bytes)) });
+      postMessage({ type: "svg", ...JSON.parse(new TextDecoder().decode(bytes)) });
     }
   } catch (e) {
     // After a crash the instance can't be trusted, so start a fresh one.
