@@ -271,6 +271,9 @@ Narrow screens switch between Edit and Preview tabs.
   reopen the last document, so people with one CV can ignore the rest.
 - The Documents page lists the CVs and letters, the shared details and backups. The
   address says what is open, so the browser's Back button works.
+- Links to the source and the author's site are at the foot of the Documents page,
+  which is also the first page a visitor sees. The editor has none, to leave the room
+  for the CV.
 - Deleting a document offers undo instead of asking first.
 - Sections are collapsible cards. Reorder by dragging, or with up and down
   buttons that also work from a keyboard.

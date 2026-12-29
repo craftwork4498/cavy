@@ -82,6 +82,11 @@ pub fn documents(app: App) -> impl IntoView {
                     </section>
                 }.into_any()
             }}
+            <footer>
+                <span>"Free and open source"</span>
+                <a href="https://github.com/craftwork4498/cavy">"Cavy on GitHub"</a>
+                <a href="https://craftwork4498.github.io/">"More by craftwork4498"</a>
+            </footer>
         </main>
         {move || dialog.get().map(|d| {
             let close = move || dialog.set(None);

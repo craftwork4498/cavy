@@ -512,6 +512,9 @@ const tests = {
     await page.screenshot({ path: join(shots, "phone-preview.png") });
     await toDocuments(page);
     await page.screenshot({ path: join(shots, "phone-documents.png") });
+    await page.getByRole("link", { name: "More by craftwork4498" }).scrollIntoViewIfNeeded();
+    assert.equal(await page.getByRole("link", { name: "Cavy on GitHub" }).getAttribute("href"), "https://github.com/craftwork4498/cavy");
+    await page.screenshot({ path: join(shots, "phone-footer.png") });
   },
 };
 
