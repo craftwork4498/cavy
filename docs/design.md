@@ -1,7 +1,7 @@
 # Design
 
-Status: draft, 29 December 2026. Nothing here is built yet, apart from the
-throwaway spike described under [Typst in the browser](#typst-in-the-browser).
+Status: built and working locally, 29 December 2026. Not yet released. What is
+left to do is in [backlog.md](backlog.md).
 
 ## Goal
 
@@ -43,7 +43,7 @@ wrapper between us and the Typst version we ship.
 └──────────────────────────────┘
 ```
 
-Planned workspace:
+The workspace:
 
 | Crate | Contents | Depends on |
 |-------|----------|------------|
@@ -52,18 +52,23 @@ Planned workspace:
 | `cavy-worker` | Worker entry point around `cavy-render` | `cavy-render` |
 | `cavy-web` | The Leptos app | `cavy-core` |
 
-`template/` will hold the design files (`cv.typ`, `letter.typ`), fonts and
-licences, copied from the existing shareable CV template. This repo then
-becomes their home.
+`template/` holds the design (`cv.typ`), fonts and licences, which began as the
+owner's shareable CV template. The design has since changed to cope with missing
+fields, because a half-filled form must still compile.
 
 Compiling runs in a worker so that typing never stutters, and so that the form
-is usable while the compiler is still downloading. Requests carry a number, and
-the UI drops any reply older than the newest one it has shown. If a compile
-fails, the last good preview stays up with a message.
+is usable while the compiler is still downloading. The UI sends one render at a
+time and remembers only the newest change made meanwhile. If a compile fails, the
+last good preview stays up with a message. If the engine crashes, the worker
+starts a fresh one.
+
+Typing updates the data without touching the form. Changes to its shape, such as
+adding a role, rebuild the whole form from the data and restore the focus and
+scroll position. That is simpler than tracking each item, and fast enough.
 
 ## Typst in the browser
 
-This was the main risk, so it was tested first. The spike compiled the existing
+This was the main risk, so a throwaway spike tested it first. It compiled the existing
 template with the `typst` 0.15.1 crates for `wasm32-unknown-unknown`, and ran it
 in Node 26 on the owner's laptop:
 
@@ -81,8 +86,12 @@ the first download. GitHub Pages serves wasm with gzip but not brotli (checked
 29 December 2026), so expect about 9.9 MB. We handle that by loading it in the
 worker after the form, showing progress, and caching it.
 
-Not yet tested: a real browser, phones, and `wasm-opt`. The build used
-`opt-level = "s"`, LTO and one codegen unit.
+The app as built, with fonts fetched separately, downloads (gzip): 0.3 MB for
+the form, 8.8 MB for the engine, and 2.5 MB of fonts before compression. In
+Firefox, served locally, the first preview appears about 2.5 seconds after
+choosing the example, with several tests running at once. `wasm-opt` made the
+spike slightly larger after gzip, so the engine doesn't use it. Real phones and
+slow connections are still untested.
 
 The preview is one SVG per page, shown through `<img>` with a blob URL. That
 isolates it from the page's styles and scripts. The PDF is exported only when
@@ -154,11 +163,11 @@ People who want to edit the Typst can take the zip.
 `Sam-Taylor-CV.pdf`.
 
 **JSON.** Downloads `Sam-Taylor.cavy.json`. Import accepts it by file picker or
-drag and drop, and asks before replacing existing work.
+drag and drop. It replaces the CV being edited, and undo brings that back.
 
 **Zip.** A complete project with the same layout as the current template:
 `main.typ`, `cv.typ`, `content/*.typ`, `fonts/`, `mise.toml`, a README covering
-typst.app and local builds, licences, and `cv.json` for re-import.
+typst.app and local builds, licences, and `cv.cavy.json` for re-import.
 
 **Share link.** `/share/#1.<payload>`, where `1` is the codec version and the
 payload is the JSON, raw DEFLATE compressed, then base64url encoded. Plain
@@ -174,10 +183,11 @@ rough guide, the text of the example CV is 2,500 characters compressed against
 - Opening a link shows a read-only view with "Edit a copy". It never overwrites
   the visitor's own saved CV.
 - Anyone with the link can read the CV, and it can't be withdrawn. The share
-  dialog says so, and offers to leave out phone and email.
+  dialog says so, and leaves out email and phone unless asked not to. Hidden
+  items are always left out.
 - A link is a snapshot, so later edits need a new link.
-- Some chat apps cut long links. Warn above a length to be set by testing, and
-  suggest the JSON file.
+- Some chat apps refuse or cut long links. The dialog warns above 2,000
+  characters, which is Discord's message limit. Even the example CV is just over.
 - Decompression stops at a fixed size, so a hostile link can't exhaust memory.
 
 **Autosave.** The current CV is saved in `localStorage`, with a visible "Clear
@@ -194,6 +204,8 @@ Narrow screens switch between Edit and Preview tabs.
 - Bullets behave like a list editor: Enter adds one, Backspace on an empty one
   removes it, and pasting several lines makes several bullets.
 - Undo and redo cover every change, so delete doesn't need a confirmation.
+- Colours follow the owner's Byte Baker (dark) and Bandicoot (light) projects,
+  with amber as the accent. The theme follows the system unless changed.
 - The page count is always visible, because length matters in a CV.
 - Hints sit beside the field and are short, for example "Start with what you
   did, then the result."
@@ -202,14 +214,15 @@ Narrow screens switch between Edit and Preview tabs.
 
 ## Testing
 
-- **Generator:** snapshot tests of the Typst output, plus property tests that
-  any typed text compiles and comes out of the document unchanged.
-- **Parity:** the example JSON must produce the same PDF text as the existing
-  template, and an unpacked zip must build with the pinned `typst` CLI.
+- **Generator:** unit tests of the Typst output, plus thousands of random strings
+  that must compile and come out of the document unchanged.
+- **Parity:** the example JSON must produce the same text as the original
+  hand-written template, and an unpacked zip must build with the `typst` CLI.
 - **Compatibility:** every released schema and share codec version has a
   fixture that must keep opening.
-- **Share codec:** round trips, and fuzzing of malformed and oversized input.
-- **Browser:** end-to-end checks of edit, preview, export and import.
+- **Share codec:** round trips, and malformed, altered and oversized input.
+- **Browser:** end-to-end checks in Firefox of editing, preview, every export,
+  import, share links and a phone-sized screen.
 
 ## After the MVP
 
@@ -222,9 +235,9 @@ browser. It should load on demand in its own worker, default to British English,
 and offer a personal dictionary: CVs are full of names and jargon that a checker
 flags wrongly. Its effect on download size has not been measured.
 
-## Open questions
+## Address
 
-1. **Domain.** The name is Cavy: a small animal with "CV" hidden in it. By default
-   the site is `craftwork4498.github.io/cavy/`, so asset and share URLs must
-   allow for a base path. Decide before release whether to use a custom domain,
-   since share links depend on the address.
+There is no custom domain for now, so the site will be at
+`craftwork4498.github.io/cavy/`. Every asset and share URL is relative, so it also
+works at any other address. Moving later would break existing share links unless
+the old address redirects.

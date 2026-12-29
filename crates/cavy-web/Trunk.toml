@@ -1,0 +1,24 @@
+[build]
+target = "index.html"
+dist = "../../dist"
+# Relative asset URLs, so the site works under any path.
+public_url = "./"
+
+[watch]
+watch = [
+  "src",
+  "index.html",
+  "style.css",
+  "worker.js",
+  "assets",
+  "../cavy-core",
+  "../cavy-render",
+  "../cavy-worker",
+  "../../template",
+]
+
+# Builds the Typst engine and the /share/ page.
+[[hooks]]
+stage = "post_build"
+command = "bash"
+command_arguments = ["../../scripts/post-build.sh"]

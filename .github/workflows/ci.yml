@@ -1,5 +1,6 @@
-# Run the same checks as the git hooks, and check the code builds for wasm.
-# Deploying to GitHub Pages comes with the first web app (docs/backlog.md, M2).
+# Run the same checks as the git hooks, build the site and test it in a browser.
+# Pushes to main then deploy that same build to GitHub Pages, which needs
+# Settings -> Pages -> Source set to "GitHub Actions".
 name: CI
 
 on:
@@ -31,12 +32,43 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: mise run check
 
-  wasm:
-    name: Lint for wasm
+  site:
+    name: Build and test the site
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # The Typst engine has its own target directory (scripts/post-build.sh).
+          workspaces: |
+            . -> target
+            . -> target/engine
       - run: mise run lint:wasm
+      - run: mise run build
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils unzip
+      - run: mise run e2e:setup
+      - run: npx playwright install-deps firefox
+        working-directory: e2e
+      - run: mise run e2e
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy
+    needs: [check, site]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,171 @@
+//! Talks to the Typst engine in `worker.js`.
+
+use cavy_core::project::FONTS;
+use cavy_core::{Cv, typst};
+use leptos::prelude::*;
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use web_sys::{HtmlMetaElement, MessageEvent, Url, Worker};
+
+use crate::browser::*;
+
+#[derive(Clone, PartialEq)]
+pub enum Status {
+    /// How much has downloaded, from 0 to 1.
+    Loading(f64),
+    Ready,
+    /// The engine couldn't start, so there is no preview or PDF.
+    Failed,
+}
+
+#[derive(Clone, Copy)]
+pub struct Engine {
+    pub status: RwSignal<Status>,
+    /// One image URL per page of the last good render.
+    pub pages: RwSignal<Vec<String>>,
+    pub error: RwSignal<Option<String>>,
+    pub rendering: RwSignal<bool>,
+    /// The file name of a PDF being made.
+    pub pdf: RwSignal<Option<String>>,
+    worker: StoredValue<Option<Worker>, LocalStorage>,
+    /// A newer version to render once the current one is done.
+    next: StoredValue<Option<String>>,
+    /// Images already replaced, kept until the new ones have been drawn.
+    stale: StoredValue<Vec<String>>,
+}
+
+impl Engine {
+    pub fn start() -> Engine {
+        let engine = Engine {
+            status: RwSignal::new(Status::Loading(0.0)),
+            pages: RwSignal::new(vec![]),
+            error: RwSignal::new(None),
+            rendering: RwSignal::new(false),
+            pdf: RwSignal::new(None),
+            worker: StoredValue::new_local(None),
+            next: StoredValue::new(None),
+            stale: StoredValue::new(vec![]),
+        };
+        if engine.launch().is_none() {
+            engine.status.set(Status::Failed);
+        }
+        engine
+    }
+
+    fn launch(self) -> Option<()> {
+        let meta: HtmlMetaElement = document().query_selector("meta[name=cavy-engine]").ok()??.dyn_into().ok()?;
+        let content = meta.content();
+        let (file, size) = content.split_once(' ')?;
+        let base = document().base_uri().ok()??;
+        let url = |path: &str| Some(Url::new_with_base(path, &base).ok()?.href());
+
+        // The engine's name in the address also refreshes an old cached script.
+        let worker = Worker::new(&url(&format!("worker.js?{file}"))?).ok()?;
+        let on_message = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| self.receive(&e.data()));
+        worker.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
+        on_message.forget();
+
+        let fonts = js_sys::Array::new();
+        for font in FONTS {
+            fonts.push(&url(&format!("fonts/{font}"))?.into());
+        }
+        let size: f64 = size.parse().ok()?;
+        post(
+            &worker,
+            &[("type", "init".into()), ("engine", url(file)?.into()), ("size", size.into()), ("fonts", fonts.into())],
+        );
+        self.worker.set_value(Some(worker));
+        Some(())
+    }
+
+    /// Render the preview. If one is already being made, only the newest
+    /// request waits for it.
+    pub fn render(self, cv: &Cv) {
+        let files = files_json(cv);
+        if self.rendering.get_untracked() {
+            self.next.set_value(Some(files));
+        } else {
+            self.rendering.set(true);
+            self.send("svg", &files);
+        }
+    }
+
+    pub fn download_pdf(self, cv: &Cv) {
+        if self.pdf.get_untracked().is_none() {
+            self.pdf.set(Some(format!("{}-CV.pdf", cv.file_stem())));
+            self.send("pdf", &files_json(cv));
+        }
+    }
+
+    fn send(self, kind: &str, files: &str) {
+        self.worker.with_value(|w| {
+            if let Some(w) = w {
+                post(w, &[("type", kind.into()), ("files", files.into())]);
+            }
+        });
+    }
+
+    fn receive(self, data: &JsValue) {
+        let get = |key: &str| js_sys::Reflect::get(data, &key.into()).unwrap_or_default();
+        let text = |key: &str| get(key).as_string().unwrap_or_default();
+        match text("type").as_str() {
+            "progress" => self.status.set(Status::Loading(get("value").as_f64().unwrap_or(0.0))),
+            "ready" => self.status.set(Status::Ready),
+            "svg" => {
+                let pages = js_sys::Array::from(&get("pages"));
+                let urls = pages.iter().filter_map(|p| blob_url(p.as_string()?.as_bytes(), "image/svg+xml")).collect();
+                let replaced = self.pages.get_untracked();
+                self.pages.set(urls);
+                self.error.set(None);
+                self.stale.update_value(|stale| {
+                    for old in std::mem::replace(stale, replaced) {
+                        let _ = Url::revoke_object_url(&old);
+                    }
+                });
+                self.rendered();
+            }
+            "pdf" => {
+                if let Some(name) = self.pdf.get_untracked() {
+                    download(&name, &js_sys::Uint8Array::from(get("bytes")).to_vec(), "application/pdf");
+                }
+                self.pdf.set(None);
+            }
+            _ => match text("of").as_str() {
+                "init" => {
+                    leptos::logging::error!("engine: {}", text("message"));
+                    self.status.set(Status::Failed);
+                    self.pdf.set(None);
+                }
+                "pdf" => {
+                    self.error.set(Some(text("message")));
+                    self.pdf.set(None);
+                }
+                _ => {
+                    self.error.set(Some(text("message")));
+                    self.rendered();
+                }
+            },
+        }
+    }
+
+    fn rendered(self) {
+        let mut next = None;
+        self.next.update_value(|n| next = n.take());
+        match next {
+            Some(files) => self.send("svg", &files),
+            None => self.rendering.set(false),
+        }
+    }
+}
+
+fn files_json(cv: &Cv) -> String {
+    let files: Vec<_> = typst::files(cv).into_iter().map(|f| (f.path, f.text)).collect();
+    serde_json::to_string(&files).expect("strings serialise")
+}
+
+fn post(worker: &Worker, fields: &[(&str, JsValue)]) {
+    let message = js_sys::Object::new();
+    for (key, value) in fields {
+        let _ = js_sys::Reflect::set(&message, &(*key).into(), value);
+    }
+    let _ = worker.post_message(&message);
+}

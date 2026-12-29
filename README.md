@@ -5,10 +5,11 @@ you type, and download the PDF. No account, and your data stays on your device.
 
 A cavy is a guinea pig, and there is a CV hidden in the name.
 
-> **Status: early development.** The design and tooling are in place, but there
-> is no app to use yet. See the [backlog](docs/backlog.md) for progress.
+> **Status: working, not yet released.** You can run it locally. Saved files and
+> share links may stop working until the first release. See the
+> [backlog](docs/backlog.md) for progress.
 
-## What it will do
+## What it does
 
 - **Live preview.** [Typst](https://typst.app) runs in the browser, so the
   preview is the same document as the PDF.
@@ -23,7 +24,7 @@ release.
 
 ## Development
 
-The site will be static, written in Rust with [Leptos](https://leptos.dev), and
+The site is static and written in Rust with [Leptos](https://leptos.dev), to be
 hosted on GitHub Pages. You need [mise](https://mise.jdx.dev/getting-started.html),
 which installs everything else:
 
@@ -31,8 +32,11 @@ which installs everything else:
 mise trust
 mise install
 mise run setup    # install the git hooks
-mise run check    # run every check
+mise run web      # serve the app at http://localhost:8080
+mise run check    # run the checks and tests
 ```
+
+The first build takes several minutes, because it compiles Typst.
 
 Run `mise tasks` to list the other commands.
 

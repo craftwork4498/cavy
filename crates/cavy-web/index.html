@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cavy: make a CV in your browser</title>
+    <meta name="description" content="Fill in a form, watch your CV update as you type, and download the PDF. No account, and your data stays on your device." />
+    <meta name="referrer" content="no-referrer" />
+    <!-- Filled in by scripts/post-build.sh: file name and unpacked size. -->
+    <meta name="cavy-engine" content="" />
+    <link data-trunk rel="copy-dir" href="assets" />
+    <link data-trunk rel="copy-dir" href="../../template/fonts" />
+    <link data-trunk rel="copy-file" href="worker.js" />
+    <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+    <link data-trunk rel="css" href="style.css" />
+    <link data-trunk rel="rust" data-wasm-opt="s" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue" data-cargo-profile="wasm-release" />
+  </head>
+  <body>
+    <noscript>Cavy needs JavaScript to run. Your CV is made in the browser, not on a server.</noscript>
+  </body>
+</html>

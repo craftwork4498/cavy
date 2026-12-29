@@ -11,8 +11,20 @@ There is no server: Typst runs in the browser as wasm.
 - `docs/design.md`: architecture, decisions and their reasons. Read it first.
 - `docs/backlog.md`: what to do next, in order.
 
-Current state: design and tooling only. The app is not built yet, and
-`src/main.rs` is the `cargo new` placeholder.
+Current state: the editor, preview, PDF, JSON, share links and zip all work. It
+is not released yet, so the JSON format can still change freely.
+
+## Layout
+
+| Path | What |
+|------|------|
+| `crates/cavy-core` | Data model, Markdown subset, Typst generator, share codec, zip. No browser code |
+| `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
+| `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
+| `crates/cavy-web` | The Leptos app. `store.rs` holds the CV, undo and autosave; `form.rs` and `fields.rs` the form |
+| `template/` | The CV design (`cv.typ`), fonts, and the other files that go in the zip |
+| `scripts/post-build.sh` | Run by trunk: builds the engine and adds `/share/` |
+| `e2e/` | Browser tests with Playwright |
 
 ## Rules that must hold
 
@@ -39,7 +51,11 @@ mise run setup     # install the git hooks, once per clone
 mise run fmt       # format Rust and TOML
 mise run lint      # clippy, warnings are errors
 mise run lint:wasm # clippy for the browser target
-mise run test      # all tests
+mise run test      # all tests except the browser ones
+mise run web       # serve the app on :8080, rebuilding on changes
+mise run build     # build the site into dist/
+mise run e2e:setup # install the test browser, once
+mise run e2e       # browser tests of dist/, so build first
 mise run check     # every git hook on all files
 ```
 
@@ -47,8 +63,22 @@ Hooks are defined in `prek.toml` and run by
 [prek](https://prek.j178.dev). Formatting, spelling and clippy run on commit,
 tests on push. Don't bypass them with `--no-verify`; fix what they report.
 
-CI (`.github/workflows/ci.yml`) runs `mise run check` and `mise run lint:wasm`.
+The browser tests are not a hook, so run them after changing `cavy-web`. They
+leave screenshots in `e2e/shots/`; look at them after a visual change.
+
+CI (`.github/workflows/ci.yml`) runs all of these, then deploys `main` to GitHub
+Pages.
 Add new checks as mise tasks or hooks, so they run the same way locally.
+
+## Things that are easy to get wrong
+
+- **Text edits use `Store::type_in`, and structural ones `Store::change`.** Only
+  the second rebuilds the form. Using it while typing would lose the cursor.
+- **The preview must survive half-filled forms.** Test new fields left empty.
+- **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and
+  `template/mise.toml` together.
+- **Anything parsing user text must be linear.** A share link can contain up to
+  1 MB of hostile text (see `hostile_input_is_fast`).
 
 ## Commit as you go
 
