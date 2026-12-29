@@ -1,61 +1,110 @@
-// Browser checks of the built site in dist/. Run with `mise run e2e`.
+// Browser checks of the built site in dist/, or $DIST. Run with `mise run e2e`.
+// For one browser and some tests: `BROWSER=webkit node run.mjs share`.
 // Screenshots go to e2e/shots/.
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, normalize } from "node:path";
+import { join, normalize, resolve } from "node:path";
 import { inflateRawSync } from "node:zlib";
-import { firefox } from "playwright";
+import * as playwright from "playwright";
 
 const root = new URL("..", import.meta.url).pathname;
 const shots = join(root, "e2e/shots");
+const dist = resolve(process.env.DIST || join(root, "dist"));
 const temp = mkdtempSync(join(tmpdir(), "cavy-e2e-"));
 mkdirSync(shots, { recursive: true });
 
 // Serve under a sub-path, like GitHub Pages, and record what is asked for.
 const types = { html: "text/html", js: "text/javascript", wasm: "application/wasm", css: "text/css", svg: "image/svg+xml", ttf: "font/ttf" };
 const requests = [];
+let cutShort = false;
 const server = createServer((req, res) => {
   requests.push(req.url);
   let path = new URL(req.url, "http://x").pathname;
   if (path.endsWith("/")) path += "index.html";
-  const file = join(root, "dist", normalize(path.replace(/^\/cavy\//, "/")));
+  const file = join(dist, normalize(path.replace(/^\/cavy\//, "/")));
   if (!path.startsWith("/cavy/") || !existsSync(file) || !statSync(file).isFile()) return res.writeHead(404).end();
   res.writeHead(200, { "Content-Type": types[file.split(".").pop()] ?? "application/octet-stream" });
+  if (file.includes("engine-") && !cutShort) {
+    // Drop the first download halfway, which the app must recover from.
+    cutShort = true;
+    return res.write(readFileSync(file).subarray(0, 5e6), () => res.destroy());
+  }
   createReadStream(file).pipe(res);
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const site = `http://127.0.0.1:${server.address().port}/cavy/`;
 
-const browser = await firefox.launch();
+const engine = process.env.BROWSER || "firefox";
+const browser = await playwright[engine].launch();
 const problems = [];
+// Reloading cancels downloads, which Firefox reports as an error. The others
+// are about the download we cut short.
+const expected = [/NS_BINDING_ABORTED/, /Connection terminated unexpectedly/, /Error in input stream/, /ERR_INCOMPLETE_CHUNKED_ENCODING/];
 let failed = 0;
+
+// The browser contexts of the running test.
+const opened = new AsyncLocalStorage();
 
 async function open(options = {}, url = site) {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: "dark", acceptDownloads: true, ...options });
+  opened.getStore().push(context);
   const page = await context.newPage();
   // Generous, as the tests share the processor and CI machines are slow.
   page.setDefaultTimeout(30000);
-  // Reloading cancels downloads, which Firefox reports as an error.
-  const report = (text) => text.includes("NS_BINDING_ABORTED") || problems.push(text);
+  const report = (text) => problems.push(text);
   page.on("pageerror", (e) => report(String(e)));
   page.on("console", (m) => m.type() === "error" && report(m.text()));
   await page.goto(url);
   return page;
 }
 
-const choose = (page, name) => page.locator(".choices").getByRole("button", { name }).click();
+const choose = async (page, name) => {
+  await page.locator(".choices").getByRole("button", { name }).click();
+  // The others open the editor straight away.
+  if (!/file/.test(name)) await page.locator("main.editor").waitFor();
+};
 const rendered = (page) => page.locator(".page").first().waitFor();
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("cavy.doc." + location.hash.slice(6)) ?? "null")).then((d) => d?.cv ?? d?.letter ?? null);
-const toDocuments = (page) => page.getByRole("link", { name: "Documents" }).click();
+const toDocuments = async (page) => {
+  await page.getByRole("link", { name: "Documents" }).click();
+  await page.locator("main.library").waitFor();
+};
+const openDocument = async (page, name) => {
+  await page.getByRole("link", { name }).click();
+  await page.locator("main.editor").waitFor();
+};
 const titles = (page) => page.locator(".doc-open strong").allTextContents();
 const more = async (page, title, action) => {
   await page.getByLabel(`More for ${title}`, { exact: true }).click();
   await page.locator(".menu[open]").getByRole("button", { name: action }).click();
 };
+
+// Check the page as it is now against WCAG 2.2 AA, in both themes and narrow.
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+async function audit(page, screen) {
+  await page.evaluate(axe);
+  const found = [];
+  for (const colorScheme of ["dark", "light"]) {
+    for (const width of [1400, 320]) {
+      await page.emulateMedia({ colorScheme });
+      await page.setViewportSize({ width, height: 900 });
+      const issues = await page.evaluate(async () => {
+        const { violations } = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] });
+        const wide = document.documentElement.scrollWidth > innerWidth ? ["the page scrolls sideways"] : [];
+        return wide.concat(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target} ${n.failureSummary.split("\n")[1]}`)));
+      });
+      found.push(...issues.map((i) => `${screen}, ${colorScheme}, ${width}px: ${i}`));
+    }
+  }
+  await page.setViewportSize({ width: 1400, height: 900 });
+  return found;
+}
 const file = (page, name) => page.locator("summary").click().then(() => page.locator(".menu-items").getByRole("button", { name }).click());
 
 async function download(page, action) {
@@ -69,6 +118,8 @@ async function download(page, action) {
 // The text of the preview can't be read from an image, so read it from the PDF.
 async function pdfText(page) {
   const path = await download(page, () => page.locator("#download-pdf").click());
+  // Screen readers need the tags, and the preview is only pictures.
+  assert.match(execFileSync("pdfinfo", [path], { encoding: "utf8" }), /Tagged: +yes/);
   return execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" });
 }
 
@@ -108,9 +159,9 @@ const tests = {
     await page.locator("#name").press("End");
     await page.keyboard.type("abc");
     await page.keyboard.press("Control+z");
-    await page.waitForFunction(() => document.querySelector("#name").value === "Zoë #1 *Test*");
+    await page.waitForFunction(() => document.querySelector("#name")?.value === "Zoë #1 *Test*");
     await page.keyboard.press("Control+Shift+z");
-    await page.waitForFunction(() => document.querySelector("#name").value === "Zoë #1 *Test*abc");
+    await page.waitForFunction(() => document.querySelector("#name")?.value === "Zoë #1 *Test*abc");
   },
 
   async "bullets split, join, paste and format"() {
@@ -167,8 +218,16 @@ const tests = {
     await page.locator("#s3-up").click();
     await page.waitForFunction(() => document.activeElement.id === "s2-up");
     assert.deepEqual((await saved(page)).sections.map((s) => s.title), ["Employment", "Education", "Interests", "Skills"]);
-    await page.locator("section.card:not(.nested)").nth(4).locator(".grip").first().dragTo(page.locator("section.card:not(.nested)").nth(1).locator(".section-title"));
-    await page.waitForFunction(() => document.querySelector("#s0-title").value === "Skills");
+    // Step by step, like a person: Chromium's drags start only once the mouse moves.
+    await page.locator("section.card:not(.nested)").nth(4).locator(".grip").first().hover();
+    await page.mouse.down();
+    await page.mouse.move(300, 450, { steps: 5 });
+    const target = page.locator("section.card:not(.nested)").nth(1).locator(".section-title");
+    await target.scrollIntoViewIfNeeded();
+    const box = await target.boundingBox();
+    await page.mouse.move(box.x + 50, box.y + 10, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector("#s0-title")?.value === "Skills");
 
     await page.locator("#s1-hide").click();
     await page.getByText("Hidden", { exact: true }).waitFor();
@@ -208,7 +267,7 @@ const tests = {
     const other = await open();
     const [chooser] = await Promise.all([other.waitForEvent("filechooser"), choose(other, "Open a Cavy file")]);
     await chooser.setFiles(path);
-    await other.waitForFunction(() => document.querySelector("#name").value === "Round Trip");
+    await other.waitForFunction(() => document.querySelector("#name")?.value === "Round Trip");
     assert.deepEqual(await saved(other), JSON.parse(readFileSync(path, "utf8")));
 
     const bad = join(temp, "bad.json");
@@ -257,7 +316,7 @@ const tests = {
     await other.goto(link);
     await other.getByRole("button", { name: "Edit a copy" }).click();
     await other.waitForURL(`${site}#edit-*`);
-    await other.getByRole("link", { name: "Documents" }).click();
+    await toDocuments(other);
     assert.equal(await other.locator(".documents li").count(), 2);
 
     const broken = await open({}, link.slice(0, 200));
@@ -272,7 +331,7 @@ const tests = {
     const field = page.locator("#share-link");
     const plain = await field.inputValue();
     const ready = async (not) => {
-      await page.waitForFunction((not) => document.querySelector("#share-link").value.includes("/share/#2.") && document.querySelector("#share-link").value !== not, not);
+      await page.waitForFunction((not) => document.querySelector("#share-link")?.value.includes("/share/#2.") && document.querySelector("#share-link")?.value !== not, not);
       return field.inputValue();
     };
     await page.getByLabel("Protect with a password").check();
@@ -283,7 +342,7 @@ const tests = {
     await page.screenshot({ path: join(shots, "share-password.png") });
 
     await page.locator("#share-password").fill(" ");
-    await page.waitForFunction(() => document.querySelector("#share-link").value === "");
+    await page.waitForFunction(() => document.querySelector("#share-link")?.value === "");
     assert.ok(await page.getByRole("button", { name: "Copy link" }).isDisabled());
     // The last letter is e and a separate accent, as some keyboards type it.
     await page.locator("#share-password").fill("Short cafe\u0301");
@@ -335,7 +394,7 @@ const tests = {
     await page.locator("#doc-title").fill("Engineer");
     await rendered(page);
     await file(page, "Duplicate");
-    await page.waitForFunction(() => document.querySelector("#doc-title").value === "Engineer copy");
+    await page.waitForFunction(() => document.querySelector("#doc-title")?.value === "Engineer copy");
     await page.locator("#doc-title").fill("Research");
     // A change in one shows in the other.
     await page.locator("#contact-1").fill("01234 567890");
@@ -343,7 +402,7 @@ const tests = {
     assert.deepEqual(await titles(page), ["Research", "Engineer"]);
     assert.equal(await page.locator("#contact-1").inputValue(), "01234 567890");
     await page.screenshot({ path: join(shots, "documents.png") });
-    await page.getByRole("link", { name: "Engineer" }).click();
+    await openDocument(page, "Engineer");
     assert.match(await pdfText(page), /Ada Example +ada@example\.com \/ 01234 567890/);
 
     // Its own details stay its own.
@@ -355,16 +414,17 @@ const tests = {
     await page.getByText("As A. Example").waitFor();
     assert.equal(await page.locator("#name").inputValue(), "Ada Example");
     await page.locator("#name").fill("Ada B. Example");
-    await page.getByRole("link", { name: "Engineer" }).click();
+    await openDocument(page, "Engineer");
     assert.equal(await page.locator("#name").inputValue(), "A. Example");
     await page.getByRole("button", { name: "Use my shared details" }).click();
-    await page.waitForFunction(() => document.querySelector("#name").value === "Ada B. Example");
+    await page.waitForFunction(() => document.querySelector("#name")?.value === "Ada B. Example");
     await page.keyboard.press("Control+z");
-    await page.waitForFunction(() => document.querySelector("#name").value === "A. Example");
+    await page.waitForFunction(() => document.querySelector("#name")?.value === "A. Example");
 
     // Back works, and the last document reopens by itself.
     await toDocuments(page);
     await page.goBack();
+    await page.locator("main.editor").waitFor();
     assert.equal(await page.locator("#doc-title").inputValue(), "Engineer");
     await page.goto("about:blank");
     await page.goto(site);
@@ -380,7 +440,7 @@ const tests = {
     await page.locator("#company").fill("Acme & Co");
     await page.locator("#job-title").fill("Engineer");
     // The name follows the job until it is changed.
-    await page.waitForFunction(() => document.querySelector("#doc-title").value === "Acme & Co: Engineer");
+    await page.waitForFunction(() => document.querySelector("#doc-title")?.value === "Acme & Co: Engineer");
     assert.equal(await page.getByRole("button", { name: "Share", exact: true }).count(), 0);
     assert.equal(await page.locator("#name").inputValue(), "Ada Example");
     assert.equal(await page.locator("#greeting").getAttribute("placeholder"), "Dear Hiring Manager,");
@@ -411,7 +471,7 @@ const tests = {
     // A copy for another job: change the boxes and the text follows.
     await page.locator("#doc-title").fill("My letter");
     await file(page, "Duplicate");
-    await page.waitForFunction(() => document.querySelector("#doc-title").value === "My letter copy");
+    await page.waitForFunction(() => document.querySelector("#doc-title")?.value === "My letter copy");
     await page.locator("#company").fill("Other Ltd");
     assert.match(await pdfText(page), /role at Other Ltd\./);
     assert.equal(await page.locator("#doc-title").inputValue(), "My letter copy");
@@ -492,15 +552,147 @@ const tests = {
     const other = await page.context().newPage();
     await other.goto(page.url());
     await other.locator("#name").fill("Ada Example");
-    await page.waitForFunction(() => document.querySelector("#name").value === "Ada Example");
+    await page.waitForFunction(() => document.querySelector("#name")?.value === "Ada Example");
     await page.getByText("changed in another tab").waitFor();
     await other.locator("#profile").fill("Hello");
     await page.getByRole("button", { name: "Load the latest" }).click();
     await page.waitForFunction(() => document.querySelector("#profile")?.value === "Hello");
   },
 
+  async "links and documents in the first formats open"() {
+    const fixture = (name) => readFileSync(join(root, "crates/cavy-core/tests/fixtures/v1", name), "utf8").trim();
+    const page = await open({}, `${site}share/#${fixture("link-with-password.txt")}`);
+    await page.locator("#password").fill("Zoë's horse");
+    await page.keyboard.press("Enter");
+    await rendered(page);
+    assert.match(await pdfText(page), /Sam Taylor[\s\S]*Northwind[\s\S]*Distinction/);
+    await page.evaluate(([cv, letter]) => {
+      localStorage.setItem("cavy.doc.1", cv);
+      localStorage.setItem("cavy.doc.2", letter);
+    }, [fixture("stored-cv.json"), fixture("stored-letter.json")]);
+    await page.goto(`${site}#documents`);
+    await page.locator("main.library").waitFor();
+    assert.deepEqual(await titles(page), ["Engineer CV", "Acme & Co: Engineer"]);
+    await openDocument(page, "Acme & Co");
+    await page.waitForFunction(() => document.querySelector("#reference")?.value === "ABC/123");
+  },
+
+  async "only our own code can run"() {
+    const page = await open();
+    const blocked = await page.evaluate(async () => {
+      const seen = [];
+      document.addEventListener("securitypolicyviolation", (e) => seen.push(e.effectiveDirective));
+      const script = document.createElement("script");
+      script.textContent = "window.injected = true";
+      document.body.append(script);
+      new Image().src = "https://example.com/a.png";
+      await fetch("https://example.com/").catch(() => {});
+      await new Promise((done) => setTimeout(done, 200));
+      return [window.injected, ...seen.sort()];
+    });
+    assert.deepEqual(blocked, [undefined, "connect-src", "img-src", "script-src-elem"]);
+    // Those were on purpose.
+    expected.push(/Content.Security.Policy|Refused to|blocked/i);
+  },
+
+  async "works from the keyboard"() {
+    const page = await open();
+    const focused = (test) => page.waitForFunction(test);
+    // From nothing to a CV, and into its form.
+    await page.locator(".choice").first().waitFor();
+    await page.keyboard.press("Tab");
+    await focused(() => document.activeElement === document.querySelector(".choice"));
+    await page.keyboard.press("Enter");
+    await rendered(page);
+    await focused(() => document.activeElement.id === "page-heading");
+
+    // Dialogs give the focus back, however they are closed.
+    const share = page.getByRole("button", { name: "Share", exact: true });
+    for (const close of [() => page.keyboard.press("Escape"), () => page.getByRole("button", { name: "Close" }).press("Enter")]) {
+      await share.press("Enter");
+      await page.locator("dialog[open]").waitFor();
+      await close();
+      await page.locator("dialog").waitFor({ state: "detached" });
+      await focused(() => document.activeElement.textContent === "Share");
+    }
+
+    // Menus close when left, and Escape returns to their button.
+    const menu = page.locator("summary");
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await focused(() => document.activeElement.textContent === "Write a cover letter");
+    await page.keyboard.press("Escape");
+    await focused(() => document.activeElement.tagName === "SUMMARY");
+    await page.keyboard.press("Enter");
+    await share.focus();
+    await focused(() => !document.querySelector(".menu[open]"));
+
+    // The preview scrolls.
+    await page.getByLabel("Preview", { exact: true }).focus();
+    await page.keyboard.press("PageDown");
+    await focused(() => document.querySelector(".preview").scrollTop > 0);
+
+    // Deleting moves to Undo, which puts it back.
+    await toDocuments(page);
+    await focused(() => document.activeElement.id === "page-heading");
+    await page.getByLabel("More for My CV", { exact: true }).press("Enter");
+    await page.locator(".menu[open]").getByRole("button", { name: "Delete" }).press("Enter");
+    await focused(() => document.activeElement.textContent === "Undo");
+    await page.keyboard.press("Enter");
+    await page.getByRole("link", { name: "My CV" }).waitFor();
+
+    await page.getByRole("button", { name: "Privacy" }).press("Enter");
+    await page.getByText("They are never sent to us").waitFor();
+    await page.screenshot({ path: join(shots, "privacy.png") });
+    await page.keyboard.press("Escape");
+    await focused(() => document.activeElement.textContent === "Privacy");
+  },
+
+  async "meets accessibility rules"() {
+    const page = await open();
+    const found = await audit(page, "first visit");
+    await choose(page, "Start from the example");
+    await rendered(page);
+    found.push(...(await audit(page, "CV")));
+    await page.locator("#s1-hide").click();
+    await page.locator("#s1-title").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, "hidden-section.png") });
+    await page.locator("summary").click();
+    found.push(...(await audit(page, "CV with a hidden section and the menu open")));
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    const plainLink = (await page.locator("#share-link").inputValue()).split("share/")[1];
+    await page.getByLabel("Protect with a password").check();
+    await page.waitForFunction(() => document.querySelector("#share-link")?.value.includes("#2."));
+    const link = await page.locator("#share-link").inputValue();
+    found.push(...(await audit(page, "share dialog")));
+    await page.keyboard.press("Escape");
+    await file(page, "Write a cover letter");
+    await page.locator("#company").fill("Acme");
+    await rendered(page);
+    found.push(...(await audit(page, "letter")));
+    await toDocuments(page);
+    found.push(...(await audit(page, "documents")));
+    await page.getByLabel("More for My CV", { exact: true }).click();
+    await page.locator(".menu[open]").getByRole("button", { name: "Delete" }).click();
+    await page.locator(".notice").waitFor();
+    found.push(...(await audit(page, "after deleting")));
+    const locked = await open({}, link);
+    await locked.locator("#password").fill("wrong");
+    await locked.keyboard.press("Enter");
+    await locked.locator("#password-problem").waitFor();
+    found.push(...(await audit(locked, "locked CV")));
+    const shared = await open({}, site + "share/" + plainLink);
+    await rendered(shared);
+    found.push(...(await audit(shared, "shared CV")));
+    assert.deepEqual([...new Set(found)], []);
+  },
+
   async "works on a phone"() {
-    const page = await open({ viewport: { width: 390, height: 844 }, colorScheme: "light" });
+    // Firefox can only imitate the size.
+    const touch = engine === "firefox" ? {} : { isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+    const page = await open({ viewport: { width: 390, height: 844 }, colorScheme: "light", ...touch });
     await choose(page, "Start from the example");
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(shots, "phone-edit.png") });
@@ -518,21 +710,31 @@ const tests = {
   },
 };
 
-// Each test has its own browser context, so they can run together.
-await Promise.all(
-  Object.entries(tests).map(async ([name, test]) => {
+// Run only the tests whose names contain the words given, if any.
+const only = process.argv.slice(2).join(" ");
+
+// Each test has its own browser context, so they can run together. Not all at
+// once: every page runs a Typst engine, which takes a lot of memory.
+const waiting = Object.entries(tests).filter(([name]) => name.includes(only));
+async function work() {
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    const [name, test] = next;
+    const contexts = [];
     try {
-      await test();
+      await opened.run(contexts, test);
       console.log(`ok   ${name}`);
     } catch (e) {
       failed++;
       console.log(`FAIL ${name}\n${e.stack}`);
     }
-  }),
-);
-if (problems.length) {
+    await Promise.all(contexts.map((c) => c.close().catch(() => {})));
+  }
+}
+await Promise.all(Array.from({ length: 6 }, work));
+const unexpected = problems.filter((p) => !expected.some((e) => e.test(p)));
+if (unexpected.length) {
   failed++;
-  console.log(`FAIL errors in the page:\n${[...new Set(problems)].join("\n")}`);
+  console.log(`FAIL errors in the page:\n${[...new Set(unexpected)].join("\n")}`);
 }
 await browser.close();
 server.close();

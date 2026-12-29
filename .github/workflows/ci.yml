@@ -49,9 +49,14 @@ jobs:
       - run: mise run build
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils unzip
       - run: mise run e2e:setup
-      - run: npx playwright install-deps firefox
+      # WebKit too, which only runs on Ubuntu.
+      - run: npx playwright install --with-deps firefox chromium webkit
         working-directory: e2e
       - run: mise run e2e
+      - run: node run.mjs
+        working-directory: e2e
+        env:
+          BROWSER: webkit
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

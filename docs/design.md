@@ -153,6 +153,9 @@ Illustrative shape:
 - Dates are a month (`2024-04`), a year (`2021`), `present`, or free text.
 - An entry has an optional note after its dates, such as "Distinction" or
   "valid to Oct 2029". This is `date2` in the template.
+- Version 1 is frozen, for files, stored documents, backups and both kinds of share
+  link. `crates/cavy-core/tests/fixtures/` has examples that must always open. New
+  optional fields don't need a new version; anything else does.
 - An unknown newer `version` gives a clear message instead of a partial import.
 
 ### Cover letters
@@ -287,6 +290,25 @@ Narrow screens switch between Edit and Preview tabs.
   did, then the result."
 - Target WCAG 2.2 AA: real labels, visible focus, full keyboard use, and light
   and dark themes. The CV preview stays white.
+- The focus is never lost: closing a dialog or menu returns it, and a new page
+  starts at its heading.
+- The preview is pictures, so screen readers can't read it. The form and the PDF,
+  which is tagged, hold the same text.
+- A privacy note is linked from the foot of the Documents page.
+
+## Security
+
+CVs are private and share links are untrusted, so the released page has a strict
+Content Security Policy. It allows only files from our own site, WebAssembly, and
+trunk's one inline script, by its hash. `scripts/post-build.sh` adds it as a meta tag,
+because GitHub Pages can't send headers. That has limits:
+
+- A meta tag can't stop other sites putting ours in a frame.
+- It doesn't cover the worker, which has only our own code and no access to the page.
+- Every project at `craftwork4498.github.io` shares one origin, so each could read the
+  others' storage. A custom domain would separate them.
+
+The policy is left out of `mise run web`, whose reload script it would block.
 
 ## Testing
 
@@ -297,8 +319,10 @@ Narrow screens switch between Edit and Preview tabs.
 - **Compatibility:** every released schema and share codec version has a
   fixture that must keep opening.
 - **Share codec:** round trips, and malformed, altered and oversized input.
-- **Browser:** end-to-end checks in Firefox of editing, preview, every export,
-  import, share links and a phone-sized screen.
+- **Browser:** end-to-end checks of editing, preview, every export, import, share
+  links, keyboard use and phone-sized screens, in Firefox, Chromium and WebKit. axe
+  checks each screen in both themes, wide and at 320 pixels. The first engine
+  download is always cut off, to test that the app retries.
 
 ## After the MVP
 

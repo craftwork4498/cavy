@@ -158,8 +158,12 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
                 on:click=move |_| show_preview.set(true)>"Preview"</button>
         </nav>
         <main class="editor" class:show-preview=move || show_preview.get()>
-            <div class="form form-column" id="form">{D::form(store)}</div>
-            <div class="preview">{preview(engine)}</div>
+            <div class="form form-column" id="form">
+                <h1 class="unseen" id="page-heading" tabindex="-1">{move || format!("Edit {}", title_or(&store.title.get(), D::UNTITLED))}</h1>
+                {D::form(store)}
+            </div>
+            // Focusable, so that it can be scrolled from the keyboard.
+            <div class="preview" role="region" aria-label="Preview" tabindex="0">{preview(engine)}</div>
         </main>
         {move || sharing.get().then(|| D::share(store, sharing))}
         {move || {

@@ -59,12 +59,14 @@ template.
 - [x] Choose a name
 - [x] Decide on a custom domain: none for now
 - [x] Create the GitHub repo, turn on Pages, and check the first deployment
-- [ ] Strict Content Security Policy, with no third-party requests
-- [ ] Accessibility pass: keyboard, screen reader and contrast
-- [ ] Test in Firefox, Chrome and Safari, including mobile
-- [ ] Freeze schema version 1, for CVs and letters, and share codec versions 1 and
+- [x] Strict Content Security Policy, with no third-party requests
+- [x] Accessibility pass: keyboard, contrast, narrow screens and automatic checks
+- [x] Test in the engines of Firefox, Chrome and Safari, including phone sizes
+- [ ] Try it by hand in real Safari, on an iPhone and an Android phone, and with a
+      screen reader
+- [x] Freeze schema version 1, for CVs and letters, and share codec versions 1 and
       2, with fixtures
-- [ ] Privacy note in the app
+- [x] Privacy note in the app
 - [x] Show a warning when a document is changed in another tab
 - [x] Several documents, with shared details that each can override
 - [x] Back up and restore everything

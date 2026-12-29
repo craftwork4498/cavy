@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use cavy_core::share;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
 use crate::browser::*;
@@ -19,6 +20,17 @@ const SHORT_PASSWORD: usize = 12;
 
 pub fn modal(title: &'static str, close: impl Fn() + 'static, body: impl IntoView + 'static) -> impl IntoView {
     let node = NodeRef::<leptos::html::Dialog>::new();
+    // Back to the button that opened it, unless closing it moved on elsewhere.
+    let opener = StoredValue::new_local(document().active_element());
+    on_cleanup(move || {
+        let opener = opener.try_get_value().flatten();
+        after_layout(move || {
+            let lost = document().active_element().is_none_or(|e| e.tag_name() == "BODY");
+            if let Some(opener) = opener.and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()).filter(|_| lost) {
+                let _ = opener.focus();
+            }
+        });
+    });
     node.on_load(|el| {
         after_layout(move || {
             if el.is_connected() && !el.open() {
@@ -144,10 +156,30 @@ pub fn share_dialog(store: Store, open: RwSignal<bool>) -> impl IntoView {
             <button type="button" class="subtle" on:click=move |_| open.set(false)>"Close"</button>
             {copy_button("link", "Copy link", "primary", link.into())}
         </div>
-        <p class="hint" role="status">{move || copied.get().filter(|(_, worked)| !worked)
-            .map(|(what, _)| format!("Couldn't copy. Select the {what} and copy it yourself."))}</p>
+        // Success already shows on the button, so only screen readers need it here.
+        <p class="hint" class:unseen=move || matches!(copied.get(), Some((_, true))) role="status">{move || copied.get()
+            .map(|(what, worked)| if worked {
+                format!("Copied the {what}.")
+            } else {
+                format!("Couldn't copy. Select the {what} and copy it yourself.")
+            })}</p>
     };
     modal("Share your CV", move || open.set(false), body)
+}
+
+pub fn privacy_dialog(close: impl Fn() + Copy + 'static) -> impl IntoView {
+    let body = view! {
+        <p>"Your CVs, letters and details stay in this browser. They are never sent to us or anyone else, and we have no way to see them."</p>
+        <ul class="points">
+            <li>"There are no accounts, cookies, adverts or visitor tracking."</li>
+            <li>"Anyone who uses this browser can open your documents. On a shared computer, use “Clear my data” when you finish."</li>
+            <li>"A share link contains the CV itself. The website never receives that part of the link, but any app you send it through does. A password stops others reading it."</li>
+            <li>"The site is hosted by GitHub, which sees each visitor's IP address, as any web host does. It doesn't see your documents. "
+                <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">"GitHub's privacy statement"</a></li>
+        </ul>
+        <div class="row end"><button type="button" class="subtle" on:click=move |_| close()>"Close"</button></div>
+    };
+    modal("Privacy", close, body)
 }
 
 pub fn clear_dialog(close: impl Fn() + Copy + 'static) -> impl IntoView {

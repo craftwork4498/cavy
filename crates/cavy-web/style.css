@@ -81,7 +81,7 @@ header > .icon { font-size: 20px; line-height: 1; }
 /* Fields */
 input[type=text], select, textarea { width: 100%; font: inherit; background: var(--bg); color: var(--text);
   border: 1px solid var(--field-border); border-radius: 5px; padding: 6px 9px; }
-input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input:disabled, select:disabled { opacity: .45; }
 textarea { display: block; resize: none; overflow: hidden; }
 input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
@@ -95,6 +95,10 @@ label, legend { font-size: 13px; color: var(--muted); }
 .with-button { display: flex; gap: 8px; }
 .with-button input { flex: 1; min-width: 0; }
 [hidden] { display: none !important; }
+/* For screen readers only. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Only ever focused by the app, when the page changes. */
+#page-heading:focus { outline: none; }
 .row.end { justify-content: flex-end; }
 .date { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .date legend { margin-bottom: 4px; }
@@ -109,7 +113,7 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; backgr
 .logo { height: 32px; width: 32px; display: block; }
 .spacer { flex: 1; }
 .editor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.form { overflow-y: auto; padding: 16px; border-right: 1px solid var(--border); }
+.form { position: relative; overflow-y: auto; padding: 16px; border-right: 1px solid var(--border); }
 .form form { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .editing .doc-title { flex: 0 1 260px; min-width: 60px; border-color: transparent; background: none; font-weight: 600; text-overflow: ellipsis; }
 .editing .doc-title:hover, .editing .doc-title:focus { border-color: var(--field-border); }
@@ -121,8 +125,8 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; backgr
 .library > section > h2 { margin-bottom: 10px; }
 .library > footer { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 0; padding-top: 14px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
 .library > footer > * { padding: 3px 0; }
-.library > footer a { color: inherit; }
-.library > footer a:hover { color: var(--text); }
+.library > footer :is(a, button) { color: inherit; }
+.library > footer :is(a, button):hover { color: var(--text); }
 .welcome { padding-top: 6vh; }
 .welcome h2 { font-size: 26px; }
 .welcome p { margin-bottom: 18px; color: var(--muted); }
@@ -136,7 +140,8 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; backgr
 .prompts p { font-size: 13px; color: var(--muted); }
 .prompts ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .prompts li { font-size: 13px; padding: 2px 9px; border: 1px solid var(--accent); border-radius: 10px; }
-.left { list-style: disc; padding-left: 20px; }
+.left, .points { list-style: disc; padding-left: 20px; }
+.points li + li { margin-top: 8px; }
 .about-storage p { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
 .link { padding: 0; border: 0; color: var(--accent-2); text-decoration: underline; white-space: normal; }
 .preview { overflow-y: auto; background: var(--panel-2); }
@@ -159,7 +164,10 @@ progress { accent-color: var(--accent); flex: 1; max-width: 240px; }
 .card.nested { border-left-color: var(--accent-2); padding: 10px 12px; }
 .card.add-section { border-style: dashed; border-left-width: 1px; border-left-color: var(--border); }
 .card.drop { outline: 2px dashed var(--accent); outline-offset: 2px; }
-.card.hidden-item > .card-body, .card.hidden-item .card-title, .role.hidden-item > :not(.role-head) { opacity: .55; }
+/* Greyed, but still easy to read: people edit hidden items too. */
+.card.hidden-item { border-style: dashed; border-left-color: var(--border); background: var(--bg); }
+.hidden-item :is(h3, h4, input, select, textarea) { color: var(--muted); }
+.hidden-item .card { background: none; }
 .card-head, .role-head { display: flex; align-items: center; gap: 4px; }
 .card-title { flex: 1; min-width: 0; }
 .card-title h3, .role-head h4 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -212,7 +220,8 @@ dialog > .check { display: flex; }
 
 /* Shared CVs */
 body:has(> .viewer) { display: flex; flex-direction: column; height: 100dvh; }
-.viewer { flex: 1; min-height: 0; }
+.viewer { flex: 1; min-height: 0; position: relative; }
+body:has(> .viewer) > header { flex-wrap: wrap; }
 .viewer .preview { height: 100%; }
 .shared-title { font-size: 16px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message { max-width: 480px; margin: 12vh auto; padding: 0 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
@@ -221,6 +230,10 @@ body:has(> .viewer) { display: flex; flex-direction: column; height: 100dvh; }
 .unlock .field { width: 100%; }
 .unlock .problem { margin: 0; }
 
+/* iPhones zoom in on anything smaller when it is tapped, and stay zoomed. */
+@media (pointer: coarse) {
+  input[type=text], select, textarea { font-size: 16px; }
+}
 @media (max-width: 860px) {
   .tabs { display: flex; }
   .editor { grid-template-columns: minmax(0, 1fr); }

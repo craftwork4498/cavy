@@ -116,6 +116,16 @@ pub fn fit_all() {
     }
 }
 
+/// Move the focus to the heading of a page that has just replaced another, so
+/// that screen readers announce it and Tab starts from the top.
+pub fn focus_heading() {
+    after_layout(|| {
+        if let Some(heading) = by_id::<HtmlElement>("page-heading") {
+            let _ = heading.focus();
+        }
+    });
+}
+
 /// Close open pop-up menus, except one containing `keep`.
 pub fn close_menus(keep: Option<&web_sys::Node>) {
     let Ok(all) = document().query_selector_all("details.menu[open]") else { return };
@@ -123,6 +133,12 @@ pub fn close_menus(keep: Option<&web_sys::Node>) {
         if let Some(menu) = all.item(i).and_then(|n| n.dyn_into::<web_sys::HtmlDetailsElement>().ok())
             && !menu.contains(keep)
         {
+            // The focus would be lost along with the menu's items.
+            if menu.contains(document().active_element().as_deref())
+                && let Ok(Some(button)) = menu.query_selector("summary")
+            {
+                let _ = button.unchecked_into::<HtmlElement>().focus();
+            }
             menu.set_open(false);
         }
     }

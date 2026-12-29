@@ -41,7 +41,8 @@ run = "cargo test --workspace --exclude cavy-web"
 [tasks.web]
 description = "Serve the web app on :8080, rebuilding on changes"
 dir = "crates/cavy-web"
-run = "trunk serve"
+# Not in dist/, or it would replace a release build while that is being tested.
+run = "mkdir -p ../../target/web && trunk serve --dist ../../target/web"
 
 [tasks.build]
 description = "Build the site into dist/"
@@ -49,14 +50,14 @@ dir = "crates/cavy-web"
 run = "trunk build --release"
 
 [tasks."e2e:setup"]
-description = "Install the browser used by the browser tests"
+description = "Install the browsers used by the browser tests"
 dir = "e2e"
-run = ["npm ci", "npx playwright install firefox"]
+run = ["npm ci", "npx playwright install firefox chromium"]
 
 [tasks.e2e]
 description = "Browser tests of the site in dist/ (build it first; needs pdftotext and unzip)"
 dir = "e2e"
-run = "node run.mjs"
+run = ["BROWSER=firefox node run.mjs", "BROWSER=chromium node run.mjs"]
 
 [tasks.check]
 description = "Run every git hook, including the pre-push ones, on all files"

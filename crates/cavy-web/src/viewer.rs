@@ -5,6 +5,7 @@ use cavy_core::{Cv, Doc};
 use leptos::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 
+use crate::browser::focus_heading;
 use crate::crypto;
 use crate::engine::Engine;
 use crate::library;
@@ -48,7 +49,10 @@ fn locked_cv(locked: Locked) -> impl IntoView {
         problem.set(None);
         spawn_local(async move {
             match crypto::unlock(&locked.get_value(), &password.get_untracked()).await {
-                Ok(cv) => opened.set(Some(cv)),
+                Ok(cv) => {
+                    opened.set(Some(cv));
+                    focus_heading();
+                }
                 Err(e) => problem.set(Some(e.to_string())),
             }
             busy.set(false);
@@ -68,6 +72,7 @@ fn locked_cv(locked: Locked) -> impl IntoView {
                         // Shown as typed: it is a one-off code, often read from another message.
                         <input id="password" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"
                             aria-describedby="password-problem"
+                            aria-invalid=move || problem.get().is_some().to_string()
                             on:input=move |e| password.set(event_target_value(&e)) />
                     </div>
                     <p id="password-problem" class="problem" role="alert" hidden=move || problem.get().is_none()>{move || problem.get()}</p>
@@ -104,7 +109,7 @@ fn shared_cv(engine: Engine, cv: Cv) -> impl IntoView {
     view! {
         <header>
             <a class="brand" href=home()><img class="logo" src="assets/logo.svg" alt="" />"Cavy"</a>
-            <h1 class="shared-title">{title}</h1>
+            <h1 class="shared-title" id="page-heading" tabindex="-1">{title}</h1>
             <span class="spacer"></span>
             <button type="button" class="subtle" on:click=copy>"Edit a copy"</button>
             {pdf_button(engine, move || cv.with_value(|cv| engine.download_pdf(cv)))}
@@ -112,6 +117,9 @@ fn shared_cv(engine: Engine, cv: Cv) -> impl IntoView {
         {move || failed.get().then(|| view! {
             <p class="problem" role="alert">"This browser couldn't save a copy. Its storage may be full or turned off."</p>
         })}
-        <main class="viewer"><div class="preview">{preview(engine)}</div></main>
+        <main class="viewer">
+            <p class="unseen">"The pages below are pictures. To read them with a screen reader, use Download PDF or Edit a copy."</p>
+            <div class="preview" role="region" aria-label="The CV" tabindex="0">{preview(engine)}</div>
+        </main>
     }
 }

@@ -12,7 +12,7 @@ let started;
 
 self.onmessage = async ({ data }) => {
   if (data.type === "init") {
-    started = init(data);
+    started = load(data);
     try {
       await started;
       postMessage({ type: "ready" });
@@ -39,6 +39,18 @@ self.onmessage = async ({ data }) => {
     postMessage({ type: "error", of: data.type, message: e.message });
   }
 };
+
+// A large download over a poor connection may need a few goes.
+async function load(data) {
+  for (const wait of [1000, 4000]) {
+    try {
+      return await init(data);
+    } catch {
+      await new Promise((done) => setTimeout(done, wait));
+    }
+  }
+  return init(data);
+}
 
 async function init({ engine: url, size, fonts: urls }) {
   const get = async (u) => {

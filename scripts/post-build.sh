@@ -20,6 +20,21 @@ cp "$engine" "$out/engine-$hash.wasm"
 sed -i "s|name=\"cavy-engine\" content=\"[^\"]*\"|name=\"cavy-engine\" content=\"engine-$hash.wasm $(stat -c %s "$engine")\"|" "$out/index.html"
 grep -q "engine-$hash.wasm" "$out/index.html"
 
+# Allow only our own files, and only the one inline script that trunk adds. A
+# meta tag because GitHub Pages can't send headers. Not while developing, as
+# trunk's reload script changes. The fonts are data for Typst, not web fonts.
+if [[ ${TRUNK_PROFILE:-} == release ]]; then
+	script=$(node -e '
+		const html = require("fs").readFileSync(process.argv[1], "utf8");
+		const inline = [...html.matchAll(/<script type="module">([^]*?)<\/script>/g)];
+		if (inline.length !== 1) throw new Error(`expected 1 inline script, found ${inline.length}`);
+		console.log(require("crypto").createHash("sha256").update(inline[0][1]).digest("base64"));
+	' "$out/index.html")
+	policy="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-$script'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'"
+	sed -i "s|<meta charset=\"utf-8\" />|&\n    <meta http-equiv=\"Content-Security-Policy\" content=\"$policy\" />|" "$out/index.html"
+	grep -q "sha256-$script" "$out/index.html"
+fi
+
 mkdir -p "$out/share"
 sed 's|<head>|<head><base href="../" />|' "$out/index.html" > "$out/share/index.html"
 grep -q '<base href="../" />' "$out/share/index.html"

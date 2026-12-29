@@ -6,7 +6,7 @@ the page update as you type, and download the PDF. No account, and your data sta
 A cavy is a guinea pig, and there is a CV hidden in the name.
 
 > **Status: test version.** Try it at <https://craftwork4498.github.io/cavy/>.
-> Saved files and share links may stop working until the first release. See the
+> Files and links you make now will keep working. See the
 > [backlog](docs/backlog.md) for progress.
 
 ## What it does

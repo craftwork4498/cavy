@@ -178,7 +178,17 @@ pub fn app() -> impl IntoView {
             current.set(place());
         }
     });
+    Effect::new(move |first: Option<()>| {
+        shown.track();
+        if first.is_some() {
+            focus_heading();
+        }
+    });
     window_event_listener(leptos::ev::resize, |_| fit_all());
+    // Tabbing out of a menu closes it, as it could cover what comes next.
+    window_event_listener(leptos::ev::focusin, |e| {
+        close_menus(e.target().and_then(|t| t.dyn_into().ok()).as_ref());
+    });
     window_event_listener(leptos::ev::click, |e| {
         close_menus(e.target().and_then(|t| t.dyn_into().ok()).as_ref());
     });
@@ -199,22 +209,23 @@ pub fn app() -> impl IntoView {
     };
     view! {
         <div class="app" on:dragover=move |e| if has_file(&e) { e.prevent_default() } on:drop=on_drop>
-            {move || app.notice.get().map(|notice| {
+            // Always there, as screen readers may miss a status that appears whole.
+            <div role="status">{move || app.notice.get().map(|notice| {
                 let action = notice.action.map(|action| {
                     let label = match action {
                         Action::Restore { .. } => "Undo",
                         Action::Reload => "Load the latest",
                     };
-                    view! { <button type="button" class="subtle" on:click=move |_| app.act(action.clone())>{label}</button> }
+                    view! { <button type="button" class="subtle" id="notice-action" on:click=move |_| app.act(action.clone())>{label}</button> }
                 });
                 view! {
-                    <div class="notice" role="status">
+                    <div class="notice">
                         <span>{notice.text}</span>
                         {action}
                         <button type="button" class="icon" aria-label="Dismiss" on:click=move |_| app.notice.set(None)>"×"</button>
                     </div>
                 }
-            })}
+            })}</div>
             // Keyed, so that each document gets new elements. Reused inputs would
             // keep showing the last document's text.
             <For each=move || [shown.get()] key=Clone::clone let:place>

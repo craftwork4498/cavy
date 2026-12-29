@@ -5,7 +5,7 @@ use leptos::prelude::*;
 
 use crate::app::{Action, App, Notice, save_as_file, theme_button};
 use crate::browser::*;
-use crate::dialogs::{clear_dialog, modal};
+use crate::dialogs::{clear_dialog, modal, privacy_dialog};
 use crate::editor::Editable;
 use crate::form::shared_details;
 use crate::library::{self, Item};
@@ -16,6 +16,7 @@ enum Dialog {
     New,
     Rename(String),
     Clear,
+    Privacy,
 }
 
 pub fn documents(app: App) -> impl IntoView {
@@ -40,7 +41,7 @@ pub fn documents(app: App) -> impl IntoView {
     };
     view! {
         <header>
-            <h1 class="brand"><img class="logo" src="assets/logo.svg" alt="" />"Cavy"</h1>
+            <h1 class="brand" id="page-heading" tabindex="-1"><img class="logo" src="assets/logo.svg" alt="" />"Cavy"</h1>
             <span class="spacer"></span>
             {move || (!empty.get()).then(|| view! {
                 <button type="button" class="subtle" on:click=move |_| app.pick_file.run(())>"Open a file"</button>
@@ -84,6 +85,7 @@ pub fn documents(app: App) -> impl IntoView {
             }}
             <footer>
                 <span>"Free and open source"</span>
+                <button type="button" class="link" on:click=move |_| dialog.set(Some(Dialog::Privacy))>"Privacy"</button>
                 <a href="https://github.com/craftwork4498/cavy">"Cavy on GitHub"</a>
                 <a href="https://craftwork4498.github.io/">"More by craftwork4498"</a>
             </footer>
@@ -97,6 +99,7 @@ pub fn documents(app: App) -> impl IntoView {
                 }).into_any(),
                 Dialog::Rename(id) => rename(app, id, close).into_any(),
                 Dialog::Clear => clear_dialog(close).into_any(),
+                Dialog::Privacy => privacy_dialog(close).into_any(),
             }
         })}
     }
@@ -212,6 +215,10 @@ fn row(app: App, dialog: RwSignal<Option<Dialog>>, item: Item) -> impl IntoView 
                         if let Some(raw) = library::remove(&id) {
                             let action = Some(Action::Restore { id: id.clone(), raw });
                             app.notice.set(Some(Notice { text: format!("Deleted “{deleted_title}”."), action }));
+                            // This button is about to go.
+                            after_layout(|| if let Some(undo) = by_id::<web_sys::HtmlElement>("notice-action") {
+                                let _ = undo.focus();
+                            });
                         }
                         app.changed.update(|n| *n += 1);
                     }>"Delete"</button>

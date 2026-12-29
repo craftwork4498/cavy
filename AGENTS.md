@@ -13,8 +13,7 @@ There is no server: Typst runs in the browser as wasm.
 - `docs/backlog.md`: what to do next, in order.
 
 Current state: a test version is live at <https://craftwork4498.github.io/cavy/>.
-It is not a release, so the file format can still change, but keep opening files
-that people have already saved where that is cheap.
+It is not a release, but version 1 of the file and link formats is frozen.
 
 ## Layout
 
@@ -37,8 +36,9 @@ that people have already saved where that is cheap.
    generated Typst files. Never add a second renderer for the preview.
 3. **User text is data, not code.** Everything typed into the form is escaped
    before it reaches Typst. Share links and JSON files are untrusted input.
-4. **Old files keep opening.** Any change to the JSON schema after the first
-   release needs a version bump, a migration and a fixture of the old version.
+4. **Old files keep opening.** Never change `crates/cavy-core/tests/fixtures/`. A new
+   optional field is fine. Any other change to the JSON needs a version bump, a
+   migration and a new folder of fixtures.
 5. **No real CVs in the repo.** Fixtures use the fictional Sam Taylor. Don't
    copy anything from the owner's own CV in `~/Documents/cv`, except from
    `cv-template/`, which is meant for sharing.
@@ -56,8 +56,8 @@ mise run lint:wasm # clippy for the browser target
 mise run test      # all tests except the browser ones
 mise run web       # serve the app on :8080, rebuilding on changes
 mise run build     # build the site into dist/
-mise run e2e:setup # install the test browser, once
-mise run e2e       # browser tests of dist/, so build first
+mise run e2e:setup # install the test browsers, once
+mise run e2e       # tests of dist/ in Firefox and Chromium, so build first
 mise run check     # every git hook on all files
 ```
 
@@ -66,7 +66,9 @@ Hooks are defined in `prek.toml` and run by
 tests on push. Don't bypass them with `--no-verify`; fix what they report.
 
 The browser tests are not a hook, so run them after changing `cavy-web`. They
-leave screenshots in `e2e/shots/`; look at them after a visual change.
+leave screenshots in `e2e/shots/`; look at them after a visual change. CI also runs
+them in WebKit, which needs Ubuntu. To do that elsewhere, use Playwright's container
+image.
 
 CI (`.github/workflows/ci.yml`) runs all of these, then deploys `main` to GitHub
 Pages.
@@ -87,6 +89,8 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
 - **The preview must survive half-filled forms.** Test new fields left empty.
 - **Changing `crypto.rs` or the layout in `share.rs` breaks existing links.** Add a
   new link version instead.
+- **The released page has a Content Security Policy** (`scripts/post-build.sh`), but
+  `mise run web` doesn't. Test new scripts, styles or requests in a release build.
 - **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and
   `template/mise.toml` together.
 - **Anything parsing user text must be linear.** A share link can contain up to
