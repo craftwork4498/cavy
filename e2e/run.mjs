@@ -177,7 +177,7 @@ const tests = {
     assert.equal((await saved(page)).sections[4].columns, true);
     // Two of the labels, and the first skill of each, now share lines.
     assert.match(await pdfText(page), /Languages +Systems & Infrastructure[^\n]*\n[^\n]*Rust[^\n]*Linux/);
-    await page.locator(".preview").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await page.locator(".preview").evaluate((el) => el.scrollTo(0, el.querySelector(".page").offsetHeight - 650));
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(shots, "skill-columns.png") });
   },
