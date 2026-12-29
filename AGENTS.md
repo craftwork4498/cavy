@@ -38,6 +38,7 @@ mise install       # install the pinned tools
 mise run setup     # install the git hooks, once per clone
 mise run fmt       # format Rust and TOML
 mise run lint      # clippy, warnings are errors
+mise run lint:wasm # clippy for the browser target
 mise run test      # all tests
 mise run check     # every git hook on all files
 ```
@@ -45,6 +46,9 @@ mise run check     # every git hook on all files
 Hooks are defined in `prek.toml` and run by
 [prek](https://prek.j178.dev). Formatting, spelling and clippy run on commit,
 tests on push. Don't bypass them with `--no-verify`; fix what they report.
+
+CI (`.github/workflows/ci.yml`) runs `mise run check` and `mise run lint:wasm`.
+Add new checks as mise tasks or hooks, so they run the same way locally.
 
 ## Commit as you go
 

@@ -83,3 +83,10 @@ entry = "mise run test"
 types_or = ["rust", "toml"]
 pass_filenames = false
 stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "actionlint"
+name = "actionlint"
+language = "system"
+entry = "actionlint"
+files = "^\\.github/workflows/.*\\.ya?ml$"
