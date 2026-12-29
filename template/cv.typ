@@ -51,6 +51,24 @@
   doc
 })
 
+// One category of skills for `skill-columns`: a heading and a bulleted list.
+#let skill(label, items) = {
+  if label != "" [=== #label]
+  text(9pt, items)
+}
+
+// Skills side by side, up to three across. Some software that reads CVs
+// mixes up the text of columns, so `skills` is the safer choice.
+#let skill-columns(..groups) = {
+  let groups = groups.pos()
+  block(above: 8pt, grid(
+    columns: (1fr,) * calc.min(3, groups.len()),
+    column-gutter: 12pt,
+    row-gutter: 12pt,
+    ..groups,
+  ))
+}
+
 // Page setup and name/contact header, shared by the CV and cover letters.
 #let base(name: "", contact: (), title: "", margin: 18mm, doc) = {
   set document(title: name + " – " + title, author: name)

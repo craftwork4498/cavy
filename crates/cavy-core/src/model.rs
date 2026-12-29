@@ -56,6 +56,9 @@ pub enum Body {
     Skills {
         #[serde(default)]
         skills: Vec<Skill>,
+        /// Side by side with a bullet per skill, instead of a line per category.
+        #[serde(default, skip_serializing_if = "is_false")]
+        columns: bool,
     },
     Text {
         #[serde(default)]
@@ -170,7 +173,7 @@ impl Cv {
             sections: vec![
                 section("Employment", Body::Employment { employers: vec![Employer::blank()] }),
                 section("Education", Body::Entries { entries: vec![Entry::default()] }),
-                section("Skills", Body::Skills { skills: vec![Skill::default()] }),
+                section("Skills", Body::Skills { skills: vec![Skill::default()], columns: false }),
                 section("Interests", Body::default()),
             ],
         }

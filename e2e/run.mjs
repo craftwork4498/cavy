@@ -167,6 +167,21 @@ const tests = {
     assert.doesNotMatch(text, /Acme/);
   },
 
+  async "skills in columns"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    await rendered(page);
+    const before = await page.locator(".page").first().getAttribute("src");
+    await page.getByLabel("Show in columns").check();
+    await page.waitForFunction((old) => document.querySelector(".page").src !== old, before);
+    assert.equal((await saved(page)).sections[4].columns, true);
+    // Two of the labels, and the first skill of each, now share lines.
+    assert.match(await pdfText(page), /Languages +Systems & Infrastructure[^\n]*\n[^\n]*Rust[^\n]*Linux/);
+    await page.locator(".preview").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(shots, "skill-columns.png") });
+  },
+
   async "save as a file and open it again"() {
     const page = await open();
     await choose(page, "Start from the example");

@@ -27,7 +27,7 @@ fn contents(store: Store) -> impl IntoView {
                     <div class="row">
                         {add_section(store, len, "Jobs", "Employment", || Body::Employment { employers: vec![Employer::blank()] })}
                         {add_section(store, len, "Dated items", "Projects", || Body::Entries { entries: vec![Entry::default()] })}
-                        {add_section(store, len, "Skills", "Skills", || Body::Skills { skills: vec![Skill::default()] })}
+                        {add_section(store, len, "Skills", "Skills", || Body::Skills { skills: vec![Skill::default()], columns: false })}
                         {add_section(store, len, "Text", "Interests", Body::default)}
                     </div>
                     <p class="hint">"Use dated items for education, projects, publications, volunteering and certificates."</p>
@@ -202,13 +202,29 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             }
             .into_any()
         }
-        Body::Skills { skills } => {
+        Body::Skills { skills, columns } => {
             let list = at(move |cv| match &mut cv.sections.get_mut(i)?.body {
-                Body::Skills { skills } => Some(skills),
+                Body::Skills { skills, .. } => Some(skills),
                 _ => None,
             });
             let len = skills.len();
             view! {
+                <div class="field">
+                    <label class="check">
+                        <input type="checkbox" checked=columns aria-describedby=format!("s{i}-columns-hint") on:change=move |e| {
+                            let on = event_target_checked(&e);
+                            store.type_in("skill-columns", |cv| {
+                                if let Some(Body::Skills { columns, .. }) = cv.sections.get_mut(i).map(|s| &mut s.body) {
+                                    *columns = on;
+                                }
+                            });
+                        } />
+                        "Show in columns"
+                    </label>
+                    <p class="hint" id=format!("s{i}-columns-hint")>
+                        "Separate skills with commas. Columns take more space, and some recruitment software misreads them."
+                    </p>
+                </div>
                 <ul class="skills">
                     {skills.into_iter().enumerate().map(|(j, s)| skill(store, format!("s{i}-k{j}"), j, len, s, list.clone())).collect_view()}
                 </ul>
