@@ -23,6 +23,27 @@ pub struct Cv {
     pub profile: String,
     #[serde(default)]
     pub sections: Vec<Section>,
+    /// Whether the name and contact details belong to this CV alone, rather than
+    /// following [`Details`]. Saved beside the CV in the browser, not in files.
+    #[serde(skip)]
+    pub own_details: bool,
+}
+
+/// A person's name and contact details, shared by their documents.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Details {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub contact: Vec<String>,
+}
+
+impl Details {
+    /// Whether these are someone's real details: neither empty nor the example's.
+    pub fn is_set(&self) -> bool {
+        let filled = !self.name.trim().is_empty() || self.contact.iter().any(|c| !c.trim().is_empty());
+        filled && *self != Cv::example().details()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -196,23 +217,37 @@ impl Cv {
                 section("Skills", Body::Skills { skills: vec![Skill::default()], columns: 0 }),
                 section("Interests", Body::default()),
             ],
+            own_details: false,
         }
     }
 
+    pub fn details(&self) -> Details {
+        Details { name: self.name.clone(), contact: self.contact.clone() }
+    }
+
+    pub fn set_details(&mut self, details: Details) {
+        self.name = details.name;
+        self.contact = details.contact;
+    }
+
     pub fn from_json(json: &str) -> Result<Cv, LoadError> {
+        Cv::from_value(serde_json::from_str(json).map_err(|_| LoadError::NotCavy)?)
+    }
+
+    pub fn from_value(json: serde_json::Value) -> Result<Cv, LoadError> {
         #[derive(Deserialize)]
         struct Header {
             format: String,
             version: u32,
         }
-        let header: Header = serde_json::from_str(json).map_err(|_| LoadError::NotCavy)?;
+        let header = Header::deserialize(&json).map_err(|_| LoadError::NotCavy)?;
         if header.format != FORMAT {
             return Err(LoadError::NotCavy);
         }
         if header.version > VERSION {
             return Err(LoadError::TooNew);
         }
-        serde_json::from_str(json).map_err(|e| LoadError::Damaged(e.to_string()))
+        serde_json::from_value(json).map_err(|e| LoadError::Damaged(e.to_string()))
     }
 
     pub fn to_json(&self) -> String {
@@ -226,9 +261,7 @@ impl Cv {
 
     /// `Sam-Taylor` for "Sam Taylor", or `My` without a name, to start file names.
     pub fn file_stem(&self) -> String {
-        let words: Vec<String> =
-            self.name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_owned).collect();
-        if words.is_empty() { "My".into() } else { words.join("-").chars().take(60).collect() }
+        file_stem(&self.name, "My")
     }
 
     /// A copy to give away: without anything hidden and, if asked, without
@@ -261,6 +294,12 @@ impl Role {
     pub fn blank() -> Role {
         Role { until: PRESENT.into(), bullets: vec![String::new()], ..Default::default() }
     }
+}
+
+/// Text made safe to use in a file name.
+pub fn file_stem(text: &str, fallback: &str) -> String {
+    let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    if words.is_empty() { fallback.into() } else { words.join("-").chars().take(60).collect() }
 }
 
 /// Whether a contact item looks like an email address or phone number.

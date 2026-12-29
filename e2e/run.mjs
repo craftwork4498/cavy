@@ -44,9 +44,15 @@ async function open(options = {}, url = site) {
   return page;
 }
 
-const choose = (page, name) => page.locator("dialog").getByRole("button", { name }).click();
+const choose = (page, name) => page.locator(".choices").getByRole("button", { name }).click();
 const rendered = (page) => page.locator(".page").first().waitFor();
-const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("cavy.cv")));
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("cavy.doc." + location.hash.slice(6)))?.cv ?? null);
+const toDocuments = (page) => page.getByRole("link", { name: "Documents" }).click();
+const titles = (page) => page.locator(".doc-open strong").allTextContents();
+const more = async (page, title, action) => {
+  await page.getByLabel(`More for ${title}`, { exact: true }).click();
+  await page.locator(".menu[open]").getByRole("button", { name: action }).click();
+};
 const file = (page, name) => page.locator("summary").click().then(() => page.locator(".menu-items").getByRole("button", { name }).click());
 
 async function download(page, action) {
@@ -158,7 +164,7 @@ const tests = {
     await page.waitForFunction(() => document.activeElement.id === "s2-up");
     assert.deepEqual((await saved(page)).sections.map((s) => s.title), ["Employment", "Education", "Interests", "Skills"]);
     await page.locator("section.card:not(.nested)").nth(4).locator(".grip").first().dragTo(page.locator("section.card:not(.nested)").nth(1).locator(".section-title"));
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem("cavy.cv")).sections[0].title === "Skills");
+    await page.waitForFunction(() => document.querySelector("#s0-title").value === "Skills");
 
     await page.locator("#s1-hide").click();
     await page.getByText("Hidden", { exact: true }).waitFor();
@@ -194,7 +200,7 @@ const tests = {
     await choose(page, "Start from the example");
     await page.locator("#name").fill("Round Trip");
     const path = await download(page, () => file(page, "Save as a Cavy file"));
-    assert.match(path, /Round-Trip\.cavy\.json$/);
+    assert.match(path, /My-CV\.cavy\.json$/);
     const other = await open();
     const [chooser] = await Promise.all([other.waitForEvent("filechooser"), choose(other, "Open a Cavy file")]);
     await chooser.setFiles(path);
@@ -237,18 +243,132 @@ const tests = {
     const text = await pdfText(other);
     assert.match(text, /Sam Taylor/);
     assert.doesNotMatch(text, /@example\.com|7700|Tidepool/);
-    assert.equal(await saved(other), null);
+    assert.equal(await other.evaluate(() => localStorage.length), 0);
     await other.getByRole("button", { name: "Edit a copy" }).click();
-    await other.waitForURL(site);
+    await other.waitForURL(`${site}#edit-*`);
     assert.equal(await other.locator("#name").inputValue(), "Sam Taylor");
-    // Opening it again must not silently replace the visitor's own work.
+    assert.equal(await other.locator("#doc-title").inputValue(), "Copy of Sam Taylor's CV");
+    // Someone else's CV must not become the reader's own details.
+    assert.equal(await other.evaluate(() => localStorage.getItem("cavy.details")), null);
     await other.goto(link);
     await other.getByRole("button", { name: "Edit a copy" }).click();
-    await other.getByText("Replace your own CV?").waitFor();
+    await other.waitForURL(`${site}#edit-*`);
+    await other.getByRole("link", { name: "Documents" }).click();
+    assert.equal(await other.locator(".documents li").count(), 2);
 
     const broken = await open({}, link.slice(0, 200));
     await broken.getByText("This link is incomplete").waitFor();
     assert.ok(requests.every((r) => !r.includes(link.slice(-40))), "CV data reached the server");
+  },
+
+  async "several documents share your details"() {
+    const page = await open();
+    await choose(page, "Start blank");
+    await page.locator("#name").fill("Ada Example");
+    await page.locator("#contact-0").fill("ada@example.com");
+    await page.locator("#doc-title").fill("Engineer");
+    await rendered(page);
+    await file(page, "Duplicate");
+    await page.waitForFunction(() => document.querySelector("#doc-title").value === "Engineer copy");
+    await page.locator("#doc-title").fill("Research");
+    // A change in one shows in the other.
+    await page.locator("#contact-1").fill("01234 567890");
+    await toDocuments(page);
+    assert.deepEqual(await titles(page), ["Research", "Engineer"]);
+    assert.equal(await page.locator("#contact-1").inputValue(), "01234 567890");
+    await page.screenshot({ path: join(shots, "documents.png") });
+    await page.getByRole("link", { name: "Engineer" }).click();
+    assert.match(await pdfText(page), /Ada Example +ada@example\.com \/ 01234 567890/);
+
+    // Its own details stay its own.
+    await page.getByRole("button", { name: "Use different ones here" }).click();
+    await page.getByText("only for this CV").waitFor();
+    await page.locator("#name").fill("A. Example");
+    await page.screenshot({ path: join(shots, "own-details.png") });
+    await toDocuments(page);
+    await page.getByText("As A. Example").waitFor();
+    assert.equal(await page.locator("#name").inputValue(), "Ada Example");
+    await page.locator("#name").fill("Ada B. Example");
+    await page.getByRole("link", { name: "Engineer" }).click();
+    assert.equal(await page.locator("#name").inputValue(), "A. Example");
+    await page.getByRole("button", { name: "Use my shared details" }).click();
+    await page.waitForFunction(() => document.querySelector("#name").value === "Ada B. Example");
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(() => document.querySelector("#name").value === "A. Example");
+
+    // Back works, and the last document reopens by itself.
+    await toDocuments(page);
+    await page.goBack();
+    assert.equal(await page.locator("#doc-title").inputValue(), "Engineer");
+    await page.goto("about:blank");
+    await page.goto(site);
+    assert.equal(await page.locator("#doc-title").inputValue(), "Engineer");
+  },
+
+  async "rename, delete, undo, back up and restore"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    await page.locator("#name").fill("Ada Example");
+    await toDocuments(page);
+    await page.getByRole("button", { name: "New CV" }).click();
+    await choose(page, "Start from the example");
+    assert.equal(await page.locator("#name").inputValue(), "Ada Example");
+    await toDocuments(page);
+    assert.deepEqual(await titles(page), ["My CV 2", "My CV"]);
+    await more(page, "My CV 2", "Rename");
+    await page.locator("#new-title").fill("Second");
+    await page.keyboard.press("Enter");
+    await page.getByText("Second", { exact: true }).waitFor();
+    await more(page, "Second", "Delete");
+    await page.getByText("Deleted “Second”.").waitFor();
+    assert.deepEqual(await titles(page), ["My CV"]);
+    await page.locator(".notice").getByRole("button", { name: "Undo" }).click();
+    await page.getByText("Second", { exact: true }).waitFor();
+
+    const backup = await download(page, () => page.getByRole("button", { name: "Back up everything" }).click());
+    await page.locator("input[type=file]").setInputFiles(backup);
+    await page.getByText("already here").waitFor();
+    const other = await open();
+    const [chooser] = await Promise.all([other.waitForEvent("filechooser"), choose(other, "Open a Cavy file")]);
+    await chooser.setFiles(backup);
+    await other.getByText("Added 2 documents").waitFor();
+    assert.deepEqual((await titles(other)).sort(), ["My CV", "Second"]);
+    assert.equal(await other.locator("#name").inputValue(), "Ada Example");
+
+    await other.getByRole("button", { name: "Clear my data" }).click();
+    await other.locator("dialog").getByRole("button", { name: "Clear my data" }).click();
+    await other.locator(".welcome").waitFor();
+    assert.equal(await other.evaluate(() => localStorage.length), 0);
+  },
+
+  async "a CV from the first version is kept"() {
+    const page = await open();
+    await choose(page, "Start blank");
+    await page.locator("#name").fill("Old Hand");
+    await page.evaluate(() => {
+      const { cv } = JSON.parse(localStorage.getItem("cavy.doc." + location.hash.slice(6)));
+      localStorage.clear();
+      localStorage.setItem("cavy.cv", JSON.stringify(cv));
+      history.replaceState(null, "", location.pathname);
+    });
+    await page.reload();
+    assert.equal(await page.locator("#name").inputValue(), "Old Hand");
+    assert.equal(await page.locator("#doc-title").inputValue(), "My CV");
+    assert.deepEqual(await page.evaluate(() => [localStorage.getItem("cavy.cv"), JSON.parse(localStorage.getItem("cavy.details")).name]), [null, "Old Hand"]);
+  },
+
+  async "two tabs don't overwrite each other unnoticed"() {
+    const page = await open();
+    await choose(page, "Start blank");
+    await page.locator("#name").fill("Ada");
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.locator("#name").fill("Ada Example");
+    await page.waitForFunction(() => document.querySelector("#name").value === "Ada Example");
+    await page.getByText("changed in another tab").waitFor();
+    await other.locator("#profile").fill("Hello");
+    await page.getByRole("button", { name: "Load the latest" }).click();
+    await page.waitForFunction(() => document.querySelector("#profile")?.value === "Hello");
   },
 
   async "works on a phone"() {
@@ -262,6 +382,8 @@ const tests = {
     await rendered(page);
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(shots, "phone-preview.png") });
+    await toDocuments(page);
+    await page.screenshot({ path: join(shots, "phone-documents.png") });
   },
 };
 

@@ -4,6 +4,7 @@ use cavy_core::*;
 use leptos::prelude::*;
 
 use crate::fields::*;
+use crate::library;
 use crate::store::{At, Store};
 
 const FORMATTING: &str = "**bold**, *italic* and [links](https://example.com) work here and in bullets.";
@@ -52,7 +53,59 @@ fn add_section(
     }
 }
 
+/// The card for the details that documents share.
+pub fn shared_details(store: Store) -> impl IntoView {
+    let card = move |_| {
+        view! {
+            <section class="card">
+                <h2>"Your details"</h2>
+                <p class="hint">"Used in every document, except those you give details of their own."</p>
+                {store.cv.with_untracked(|cv| name_and_contact(store, cv))}
+            </section>
+        }
+    };
+    view! { <For each=move || [store.shape.get()] key=|n| *n children=card /> }
+}
+
 fn details(store: Store, cv: &Cv) -> impl IntoView + use<> {
+    // Say where an edit here will show up, and offer the other choice.
+    let scope = if cv.own_details {
+        view! {
+            <p class="hint">
+                "These details are only for this CV. "
+                <button type="button" class="link" id="details-scope" on:click=move |_| {
+                    store.change(Some("details-scope".to_owned().into()), |cv| {
+                        cv.own_details = false;
+                        *cv = library::with_details(std::mem::replace(cv, Cv::blank()));
+                    });
+                }>"Use my shared details"</button>
+            </p>
+        }
+        .into_any()
+    } else {
+        view! {
+            <p class="hint">
+                "Your name and contact details are shared by all your documents. "
+                <button type="button" class="link" id="details-scope" on:click=move |_| {
+                    store.change(Some("name".to_owned().into()), |cv| cv.own_details = true);
+                }>"Use different ones here"</button>
+            </p>
+        }
+        .into_any()
+    };
+    view! {
+        <section class="card">
+            <h2>"About you"</h2>
+            {scope}
+            {name_and_contact(store, cv)}
+            {paragraph(store, "profile".into(), "Profile",
+                &format!("Two or three sentences: what you do, what you are good at, what you have delivered. {FORMATTING}"),
+                cv.profile.clone(), at(|cv| Some(&mut cv.profile)))}
+        </section>
+    }
+}
+
+fn name_and_contact(store: Store, cv: &Cv) -> impl IntoView + use<> {
     let contacts = at(|cv: &mut Cv| Some(&mut cv.contact));
     let len = cv.contact.len();
     let rows: Vec<_> = cv
@@ -77,18 +130,12 @@ fn details(store: Store, cv: &Cv) -> impl IntoView + use<> {
         })
         .collect();
     view! {
-        <section class="card">
-            <h2>"About you"</h2>
-            {text(store, "name".into(), "Name", "Your full name", cv.name.clone(), at(|cv| Some(&mut cv.name)))}
-            <fieldset class="field">
-                <legend>"Contact details"</legend>
-                <ul class="contacts">{rows}</ul>
-                {add(store, "+ Contact detail", format!("contact-{len}"), contacts, String::new)}
-            </fieldset>
-            {paragraph(store, "profile".into(), "Profile",
-                &format!("Two or three sentences: what you do, what you are good at, what you have delivered. {FORMATTING}"),
-                cv.profile.clone(), at(|cv| Some(&mut cv.profile)))}
-        </section>
+        {text(store, "name".into(), "Name", "Your full name", cv.name.clone(), at(|cv| Some(&mut cv.name)))}
+        <fieldset class="field">
+            <legend>"Contact details"</legend>
+            <ul class="contacts">{rows}</ul>
+            {add(store, "+ Contact detail", format!("contact-{len}"), contacts, String::new)}
+        </fieldset>
     }
 }
 

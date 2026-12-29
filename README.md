@@ -5,15 +5,17 @@ you type, and download the PDF. No account, and your data stays on your device.
 
 A cavy is a guinea pig, and there is a CV hidden in the name.
 
-> **Status: working, not yet released.** You can run it locally. Saved files and
-> share links may stop working until the first release. See the
+> **Status: test version.** Try it at <https://craftwork4498.github.io/cavy/>.
+> Saved files and share links may stop working until the first release. See the
 > [backlog](docs/backlog.md) for progress.
 
 ## What it does
 
 - **Live preview.** [Typst](https://typst.app) runs in the browser, so the
   preview is the same document as the PDF.
-- **Save and reopen.** Download your CV as a JSON file and load it again later.
+- **Several CVs.** Tailor one to each job. They share your name and contact
+  details, unless you give one its own.
+- **Save and reopen.** Save a CV as a file, or back up everything at once.
 - **Share with a link.** The CV is stored in the link itself, not on a server.
   Anyone who has the link can read it.
 - **Take the source.** Download a zip of Typst files to edit on typst.app or

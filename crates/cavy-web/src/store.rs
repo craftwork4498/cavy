@@ -6,13 +6,12 @@
 
 use std::sync::Arc;
 
-use cavy_core::Cv;
+use cavy_core::{Cv, Details, Document};
 use leptos::prelude::*;
 
 use crate::browser::*;
+use crate::library;
 
-const SAVED: &str = "cavy.cv";
-const UNREADABLE: &str = "cavy.cv.unreadable";
 const MAX_UNDO: usize = 200;
 
 /// Finds part of a CV. It may be gone by the time an event arrives.
@@ -47,41 +46,24 @@ pub struct Store {
     /// False once the browser refuses to store the CV.
     pub saved: RwSignal<bool>,
     history: StoredValue<History>,
+    pub title: RwSignal<String>,
+    target: StoredValue<Target>,
+    /// The shared details as last seen here, to save them only when changed.
+    shared: StoredValue<Details>,
     /// What is being dragged: a list's id and an index into it.
     pub dragged: StoredValue<Option<(String, usize)>>,
 }
 
-/// What was in this browser from last time.
-pub enum Saved {
-    Nothing,
-    Cv(Cv),
-    Unreadable,
-}
-
-pub fn saved_cv() -> Saved {
-    let Some(json) = load(SAVED) else { return Saved::Nothing };
-    match Cv::from_json(&json) {
-        Ok(cv) => Saved::Cv(cv),
-        Err(_) => {
-            // Keep it, since the next edit would overwrite it.
-            save(UNREADABLE, &json);
-            Saved::Unreadable
-        }
-    }
-}
-
-/// Save a CV for the editor to find when it opens.
-pub fn save_cv(cv: &Cv) -> bool {
-    save(SAVED, &cv.to_json())
-}
-
-pub fn forget_cv() {
-    forget(SAVED);
-    forget(UNREADABLE);
+/// What a store edits, and so where it saves.
+#[derive(Clone, PartialEq)]
+pub enum Target {
+    Document(String),
+    /// Only the shared name and contact details.
+    Details,
 }
 
 impl Store {
-    pub fn new(cv: Cv) -> Store {
+    pub fn new(target: Target, title: String, cv: Cv) -> Store {
         Store {
             cv: RwSignal::new(cv),
             shape: RwSignal::new(0),
@@ -89,6 +71,9 @@ impl Store {
             can_redo: RwSignal::new(false),
             saved: RwSignal::new(true),
             history: StoredValue::new(History::default()),
+            title: RwSignal::new(title),
+            target: StoredValue::new(target),
+            shared: StoredValue::new(library::details().unwrap_or_default()),
             dragged: StoredValue::new(None),
         }
     }
@@ -167,8 +152,30 @@ impl Store {
         });
     }
 
-    fn autosave(self) {
-        self.saved.set(self.cv.with_untracked(save_cv));
+    pub fn autosave(self) {
+        let cv = self.cv.get_untracked();
+        if !cv.own_details {
+            let details = cv.details();
+            if self.shared.with_value(|s| *s != details) {
+                library::save_details(&details);
+                self.shared.set_value(details);
+            }
+        }
+        if let Target::Document(id) = self.target.get_value() {
+            let document = Document::new(self.title.get_untracked(), now_ms(), cv);
+            self.saved.set(library::put(&id, &document));
+        }
+    }
+
+    /// Follow a change to the shared details made in another tab.
+    pub fn details_changed_elsewhere(self) {
+        let Some(details) = library::details() else { return };
+        self.shared.set_value(details.clone());
+        if !self.cv.with_untracked(|cv| cv.own_details || cv.details() == details) {
+            self.cv.update(|cv| cv.set_details(details));
+            let focused = document().active_element().map(|e| e.id()).filter(|id| !id.is_empty());
+            self.rebuild(focused.map(Focus::from));
+        }
     }
 
     fn rebuild(self, focus: Option<Focus>) {

@@ -1,0 +1,225 @@
+//! The list of documents, and the details they share.
+
+use cavy_core::{Cv, Document};
+use leptos::prelude::*;
+
+use crate::app::{Action, App, Notice, save_as_file, theme_button};
+use crate::browser::*;
+use crate::dialogs::{clear_dialog, modal};
+use crate::form::shared_details;
+use crate::library::{self, Item};
+use crate::store::{Store, Target};
+
+#[derive(Clone)]
+enum Dialog {
+    New,
+    Rename(String),
+    Clear,
+}
+
+pub fn documents(app: App) -> impl IntoView {
+    document().set_title("Cavy: your documents");
+    let dialog = RwSignal::new(None::<Dialog>);
+    let items = move || {
+        app.changed.track();
+        library::list()
+    };
+    let empty = Memo::new(move |_| items().is_empty());
+    view! {
+        <header>
+            <h1 class="brand"><img class="logo" src="assets/logo.svg" alt="" />"Cavy"</h1>
+            <span class="spacer"></span>
+            {move || (!empty.get()).then(|| view! {
+                <button type="button" class="subtle" on:click=move |_| app.pick_file.run(())>"Open a file"</button>
+                <button type="button" class="primary" on:click=move |_| dialog.set(Some(Dialog::New))>"New CV"</button>
+            })}
+        </header>
+        <main class="library">
+            {move || if empty.get() {
+                view! {
+                    <section class="welcome">
+                        <h2>"Make your CV"</h2>
+                        <p>"Fill in a form and your CV appears beside it. Everything stays in this browser, with no account."</p>
+                        {choices(app, true)}
+                    </section>
+                }.into_any()
+            } else {
+                view! {
+                    <section>
+                        <h2>"Your CVs"</h2>
+                        <ul class="documents">{move || items().into_iter().map(|i| row(app, dialog, i)).collect_view()}</ul>
+                    </section>
+                    {details_card()}
+                    <section class="about-storage">
+                        <p>"Your documents are saved only in this browser. Back them up to keep them safe, or to move to another device."</p>
+                        <div class="row">
+                            <button type="button" class="subtle" on:click=|_| back_up()>"Back up everything"</button>
+                            {theme_button()}
+                            <button type="button" on:click=move |_| dialog.set(Some(Dialog::Clear))>"Clear my data…"</button>
+                        </div>
+                    </section>
+                }.into_any()
+            }}
+        </main>
+        {move || dialog.get().map(|d| {
+            let close = move || dialog.set(None);
+            match d {
+                Dialog::New => modal("New CV", close, view! {
+                    {choices(app, false)}
+                    <div class="row end"><button type="button" class="subtle" on:click=move |_| close()>"Cancel"</button></div>
+                }).into_any(),
+                Dialog::Rename(id) => rename(app, id, close).into_any(),
+                Dialog::Clear => clear_dialog(close).into_any(),
+            }
+        })}
+    }
+}
+
+fn details_card() -> impl IntoView {
+    let store = Store::new(Target::Details, String::new(), library::with_details(Cv::blank()));
+    // Another tab may change them too.
+    let listener = window_event_listener(leptos::ev::storage, move |e| {
+        if e.key().as_deref() == Some(library::DETAILS) {
+            store.details_changed_elsewhere();
+        }
+    });
+    on_cleanup(move || listener.remove());
+    view! { <div class="form-column">{shared_details(store)}</div> }
+}
+
+fn choices(app: App, with_file: bool) -> impl IntoView {
+    let begin = move |cv: Cv| app.open_new(library::add("My CV", library::with_details(cv)));
+    view! {
+        <div class="choices">
+            <button type="button" class="choice" on:click=move |_| begin(Cv::example())>
+                <strong>"Start from the example"</strong>
+                <span>"See how a finished CV looks, then replace it with your own."</span>
+            </button>
+            <button type="button" class="choice" on:click=move |_| begin(Cv::blank())>
+                <strong>"Start blank"</strong>
+                <span>"The usual sections, with nothing filled in."</span>
+            </button>
+            {with_file.then(|| view! {
+                <button type="button" class="choice" on:click=move |_| app.pick_file.run(())>
+                    <strong>"Open a Cavy file"</strong>
+                    <span>"Carry on with a CV or a backup you saved earlier."</span>
+                </button>
+            })}
+        </div>
+    }
+}
+
+pub fn title_or_untitled(title: &str) -> String {
+    if title.trim().is_empty() { "Untitled CV".into() } else { title.trim().into() }
+}
+
+fn row(app: App, dialog: RwSignal<Option<Dialog>>, item: Item) -> impl IntoView {
+    let Item { id, document } = item;
+    let title = document.as_ref().map_or_else(|| "Unreadable document".into(), |d| title_or_untitled(&d.title));
+    let main = match &document {
+        Some(d) => view! {
+            <a class="doc-open" href=format!("#edit-{id}")>
+                <strong>{title.clone()}</strong>
+                <span>{format!("Edited {}", when(d.edited))}{d.own_details.then(|| format!(" · As {}", name_or_blank(d)))}</span>
+            </a>
+        }
+        .into_any(),
+        None => view! {
+            <div class="doc-open">
+                <strong>{title.clone()}</strong>
+                <span>"It may be from a newer version of Cavy. Try reloading the page."</span>
+            </div>
+        }
+        .into_any(),
+    };
+    let readable = document.is_some().then(|| {
+        let (rename_id, copy_id) = (id.clone(), id.clone());
+        view! {
+            <button type="button" on:click=move |_| { close_menus(None); dialog.set(Some(Dialog::Rename(rename_id.clone()))); }>"Rename"</button>
+            <button type="button" on:click=move |_| {
+                close_menus(None);
+                if duplicate(&copy_id).is_none() {
+                    app.open_new(None);
+                }
+                app.changed.update(|n| *n += 1);
+            }>"Duplicate"</button>
+        }
+    });
+    let save_id = id.clone();
+    let deleted_title = title.clone();
+    view! {
+        <li>
+            {main}
+            <details class="menu">
+                <summary class="button icon" aria-label=format!("More for {title}")>"⋯"</summary>
+                <div class="menu-items">
+                    {readable}
+                    <button type="button" on:click=move |_| {
+                        close_menus(None);
+                        match library::open(&save_id) {
+                            Some(d) => save_as_file(&d.title, &d.cv),
+                            None => if let Some(raw) = load(&library::key(&save_id)) {
+                                download("Unreadable.json", raw.as_bytes(), "application/json");
+                            },
+                        }
+                    }>"Save as a Cavy file"</button>
+                    <hr />
+                    <button type="button" on:click=move |_| {
+                        close_menus(None);
+                        if let Some(raw) = library::remove(&id) {
+                            let action = Some(Action::Restore { id: id.clone(), raw });
+                            app.notice.set(Some(Notice { text: format!("Deleted “{deleted_title}”."), action }));
+                        }
+                        app.changed.update(|n| *n += 1);
+                    }>"Delete"</button>
+                </div>
+            </details>
+        </li>
+    }
+}
+
+fn name_or_blank(d: &Document) -> String {
+    if d.cv.name.trim().is_empty() { "someone unnamed".into() } else { d.cv.name.trim().into() }
+}
+
+/// Copy a document, returning the copy's id.
+pub fn duplicate(id: &str) -> Option<String> {
+    let d = library::open(id)?;
+    library::add(&format!("{} copy", title_or_untitled(&d.title)), d.cv)
+}
+
+fn back_up() {
+    let today = String::from(js_sys::Date::new_0().to_iso_string());
+    let name = format!("Cavy-backup-{}.json", today.split('T').next().unwrap_or_default());
+    download(&name, library::backup().to_json_pretty().as_bytes(), "application/json");
+}
+
+fn rename(app: App, id: String, close: impl Fn() + Copy + 'static) -> impl IntoView {
+    let title = RwSignal::new(library::open(&id).map(|d| d.title).unwrap_or_default());
+    modal(
+        "Rename",
+        close,
+        view! {
+            <form on:submit=move |e| {
+                e.prevent_default();
+                if let Some(mut d) = library::open(&id) {
+                    d.title = title.get_untracked().trim().to_owned();
+                    library::put(&id, &d);
+                }
+                close();
+                app.changed.update(|n| *n += 1);
+            }>
+                <div class="field">
+                    <label for="new-title">"Name of this document"</label>
+                    <input id="new-title" type="text" autocomplete="off" value=title.get_untracked() autofocus
+                        on:input=move |e| title.set(event_target_value(&e)) />
+                    <p class="hint">"Only you see this. It isn't part of the CV."</p>
+                </div>
+                <div class="row end">
+                    <button type="button" class="subtle" on:click=move |_| close()>"Cancel"</button>
+                    <button type="submit" class="primary">"Rename"</button>
+                </div>
+            </form>
+        },
+    )
+}

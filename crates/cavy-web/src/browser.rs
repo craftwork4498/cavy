@@ -62,6 +62,25 @@ pub async fn fetch(url: &str) -> Result<Vec<u8>, JsValue> {
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
 }
 
+/// When something was edited, briefly: "today, 14:05" or "3 December".
+pub fn when(ms: f64) -> String {
+    let (then, now) = (js_sys::Date::new(&ms.into()), js_sys::Date::new_0());
+    let day = |d: &js_sys::Date| String::from(d.to_date_string());
+    let options = js_sys::Object::new();
+    let set = |key: &str, value: &str| {
+        let _ = js_sys::Reflect::set(&options, &key.into(), &value.into());
+    };
+    if day(&then) == day(&now) {
+        return format!("today, {:02}:{:02}", then.get_hours(), then.get_minutes());
+    }
+    set("day", "numeric");
+    set("month", "long");
+    if then.get_full_year() != now.get_full_year() {
+        set("year", "numeric");
+    }
+    then.to_locale_date_string("en-GB", &options).into()
+}
+
 pub async fn copy(text: &str) -> bool {
     // Missing on pages that aren't served over HTTPS.
     let has = js_sys::Reflect::has(&window().navigator(), &"clipboard".into()).unwrap_or(false);

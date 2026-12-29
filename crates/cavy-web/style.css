@@ -108,6 +108,25 @@ header { display: flex; align-items: center; gap: 8px; padding: 8px 14px; backgr
 .editor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .form { overflow-y: auto; padding: 16px; border-right: 1px solid var(--border); }
 .form form { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.editing .doc-title { flex: 0 1 260px; min-width: 60px; border-color: transparent; background: none; font-weight: 600; text-overflow: ellipsis; }
+.editing .doc-title:hover, .editing .doc-title:focus { border-color: var(--field-border); }
+.editing .brand span { font-size: 15px; font-weight: 600; }
+
+/* Documents */
+.library { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 16px 40px; }
+.library > * { max-width: 760px; margin: 0 auto 28px; }
+.library > section > h2 { margin-bottom: 10px; }
+.welcome { padding-top: 6vh; }
+.welcome h2 { font-size: 26px; }
+.welcome p { margin-bottom: 18px; color: var(--muted); }
+.documents { display: flex; flex-direction: column; gap: 8px; }
+.documents li { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding-right: 8px; }
+.documents li:hover { border-color: var(--accent); }
+.doc-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; color: var(--text); text-decoration: none; }
+.doc-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-open span { font-size: 13px; color: var(--muted); }
+.about-storage p { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
+.link { padding: 0; border: 0; color: var(--accent-2); text-decoration: underline; white-space: normal; }
 .preview { overflow-y: auto; background: var(--panel-2); }
 .preview-bar { position: sticky; top: 0; z-index: 1; padding: 8px 16px; min-height: 38px; font-size: 13px; color: var(--muted);
   background: var(--panel-2); border-bottom: 1px solid var(--border); }
@@ -170,7 +189,7 @@ progress { accent-color: var(--accent); flex: 1; max-width: 240px; }
 dialog { width: min(560px, calc(100vw - 24px)); background: var(--panel); color: var(--text); border: 1px solid var(--border);
   border-radius: 12px; padding: 20px; box-shadow: 0 16px 60px var(--shadow); }
 dialog::backdrop { background: rgba(0, 0, 0, .55); }
-dialog > * + * { margin-top: 14px; }
+dialog > * + *, dialog form > * + * { margin-top: 14px; }
 dialog h2 { font-size: 20px; }
 .choices { display: flex; flex-direction: column; gap: 10px; }
 .choice { display: flex; flex-direction: column; gap: 2px; text-align: left; white-space: normal; padding: 12px 14px;
@@ -192,11 +211,17 @@ body:has(> .viewer) { display: flex; flex-direction: column; height: 100dvh; }
   .form { border-right: 0; padding: 10px; }
   .editor:not(.show-preview) .preview, .editor.show-preview .form { display: none; }
   header { padding: 6px 8px; gap: 4px; }
+  .editing { flex-wrap: wrap; }
+  /* Second line: the name, then undo and redo. */
+  .editing::after { content: ""; order: 1; flex-basis: 100%; }
+  .editing .doc-title { order: 2; flex: 1; }
+  .editing > .icon { order: 3; }
+  .editing .brand { margin-right: 0; }
   header button, header .button { padding: 6px 9px; }
   .icon { min-width: 36px; min-height: 36px; }
   .grip { display: none; }
   .card { padding: 10px; }
 }
 @media (max-width: 480px) {
-  h1.brand, a.brand { font-size: 0; gap: 0; margin-right: 0; }
+  .editing .brand span { display: none; }
 }

@@ -4,11 +4,9 @@ use cavy_core::Cv;
 use cavy_core::share::ShareError;
 use leptos::prelude::*;
 
-use crate::browser::*;
-use crate::dialogs::modal;
 use crate::engine::Engine;
+use crate::library;
 use crate::preview::{pdf_button, preview};
-use crate::store::{Saved, save_cv, saved_cv};
 
 fn home() -> String {
     document().base_uri().ok().flatten().unwrap_or_else(|| "./".into())
@@ -35,10 +33,20 @@ fn shared_cv(cv: Cv) -> impl IntoView {
     let title = if cv.name.trim().is_empty() { "Shared CV".into() } else { format!("{}: CV", cv.name.trim()) };
     document().set_title(&title);
     let cv = StoredValue::new(cv);
-    let confirm = RwSignal::new(false);
-    let copy = move || {
-        if cv.with_value(save_cv) {
-            let _ = window().location().assign(&home());
+    let failed = RwSignal::new(false);
+    // Someone else's CV, or an old copy of the reader's, so leave their own
+    // shared details alone.
+    let copy = move |_| {
+        library::migrate();
+        let mut cv = cv.get_value();
+        cv.own_details = library::details().as_ref() != Some(&cv.details());
+        let title =
+            if cv.name.trim().is_empty() { "Shared CV".into() } else { format!("Copy of {}'s CV", cv.name.trim()) };
+        match library::add(&title, cv) {
+            Some(id) => {
+                let _ = window().location().assign(&format!("{}#edit-{id}", home()));
+            }
+            None => failed.set(true),
         }
     };
     view! {
@@ -46,22 +54,12 @@ fn shared_cv(cv: Cv) -> impl IntoView {
             <a class="brand" href=home()><img class="logo" src="assets/logo.svg" alt="" />"Cavy"</a>
             <h1 class="shared-title">{title}</h1>
             <span class="spacer"></span>
-            <button type="button" class="subtle" on:click=move |_| match saved_cv() {
-                Saved::Nothing => copy(),
-                _ => confirm.set(true),
-            }>"Edit a copy"</button>
+            <button type="button" class="subtle" on:click=copy>"Edit a copy"</button>
             {pdf_button(engine, move || cv.get_value())}
         </header>
+        {move || failed.get().then(|| view! {
+            <p class="problem" role="alert">"This browser couldn't save a copy. Its storage may be full or turned off."</p>
+        })}
         <main class="viewer"><div class="preview">{preview(engine)}</div></main>
-        {move || confirm.get().then(|| modal("Replace your own CV?", move || confirm.set(false), view! {
-            <p>"This browser already has a CV you were working on. Editing a copy of this one replaces it."</p>
-            <div class="row end">
-                <button type="button" class="subtle" on:click=move |_| confirm.set(false)>"Cancel"</button>
-                <button type="button" class="subtle" on:click=move |_| if let Saved::Cv(own) = saved_cv() {
-                    download(&format!("{}.cavy.json", own.file_stem()), own.to_json_pretty().as_bytes(), "application/json");
-                }>"Save mine as a file"</button>
-                <button type="button" class="primary" on:click=move |_| copy()>"Replace it"</button>
-            </div>
-        }))}
     }
 }

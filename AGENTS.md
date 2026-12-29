@@ -5,14 +5,16 @@ Guidance for AI coding agents (and people) working on Cavy.
 ## What this project is
 
 A static website where people fill in a form, watch their CV update live, and
-take it away as a PDF, a JSON file, a share link or a zip of Typst sources.
+take it away as a PDF, a JSON file, a share link or a zip of Typst sources. They
+can keep several documents.
 There is no server: Typst runs in the browser as wasm.
 
 - `docs/design.md`: architecture, decisions and their reasons. Read it first.
 - `docs/backlog.md`: what to do next, in order.
 
-Current state: the editor, preview, PDF, JSON, share links and zip all work. It
-is not released yet, so the JSON format can still change freely.
+Current state: a test version is live at <https://craftwork4498.github.io/cavy/>.
+It is not a release, so the file format can still change, but keep opening files
+that people have already saved where that is cheap.
 
 ## Layout
 
@@ -21,7 +23,7 @@ is not released yet, so the JSON format can still change freely.
 | `crates/cavy-core` | Data model, Markdown subset, Typst generator, share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
-| `crates/cavy-web` | The Leptos app. `store.rs` holds the CV, undo and autosave; `form.rs` and `fields.rs` the form |
+| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `store.rs` holds the open CV, undo and autosave; `form.rs` and `fields.rs` the form |
 | `template/` | The CV design (`cv.typ`), fonts, and the other files that go in the zip |
 | `scripts/post-build.sh` | Run by trunk: builds the engine and adds `/share/` |
 | `e2e/` | Browser tests with Playwright |
@@ -74,6 +76,12 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
 
 - **Text edits use `Store::type_in`, and structural ones `Store::change`.** Only
   the second rebuilds the form. Using it while typing would lose the cursor.
+- **Leptos reuses elements when a view changes**, and a reused input keeps its old
+  text. Put anything with inputs in a keyed `<For>`, as `app.rs` and `form.rs` do.
+- **`Cv` in memory always has its details filled in.** `own_details` says where
+  they are saved.
+- **People have data in their browsers now.** Migrate stored entries, as
+  `library::migrate` does, rather than changing them.
 - **The preview must survive half-filled forms.** Test new fields left empty.
 - **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and
   `template/mise.toml` together.

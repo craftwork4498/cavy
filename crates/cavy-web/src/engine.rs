@@ -29,6 +29,8 @@ pub struct Engine {
     worker: StoredValue<Option<Worker>, LocalStorage>,
     /// A newer version to render once the current one is done.
     next: StoredValue<Option<String>>,
+    /// The render under way is of a document no longer shown.
+    discard: StoredValue<bool>,
     /// Images already replaced, kept until the new ones have been drawn.
     stale: StoredValue<Vec<String>>,
 }
@@ -43,6 +45,7 @@ impl Engine {
             pdf: RwSignal::new(None),
             worker: StoredValue::new_local(None),
             next: StoredValue::new(None),
+            discard: StoredValue::new(false),
             stale: StoredValue::new(vec![]),
         };
         if engine.launch().is_none() {
@@ -75,6 +78,18 @@ impl Engine {
         );
         self.worker.set_value(Some(worker));
         Some(())
+    }
+
+    /// Forget the last document before showing another.
+    pub fn reset(self) {
+        self.pages.update(|pages| {
+            for page in pages.drain(..) {
+                let _ = Url::revoke_object_url(&page);
+            }
+        });
+        self.error.set(None);
+        self.next.set_value(None);
+        self.discard.set_value(self.rendering.get_untracked());
     }
 
     /// Render the preview. If one is already being made, only the newest
@@ -110,6 +125,10 @@ impl Engine {
         match text("type").as_str() {
             "progress" => self.status.set(Status::Loading(get("value").as_f64().unwrap_or(0.0))),
             "ready" => self.status.set(Status::Ready),
+            "svg" if self.discard.get_value() => {
+                self.discard.set_value(false);
+                self.rendered();
+            }
             "svg" => {
                 let pages = js_sys::Array::from(&get("pages"));
                 let urls = pages.iter().filter_map(|p| blob_url(p.as_string()?.as_bytes(), "image/svg+xml")).collect();
@@ -140,7 +159,10 @@ impl Engine {
                     self.pdf.set(None);
                 }
                 _ => {
-                    self.error.set(Some(text("message")));
+                    if !self.discard.get_value() {
+                        self.error.set(Some(text("message")));
+                    }
+                    self.discard.set_value(false);
                     self.rendered();
                 }
             },
