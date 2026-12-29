@@ -13,7 +13,7 @@ in [design.md](design.md).
       (copyright line: craftwork4498, as in `LICENSE`)
 - [x] CI: run the hooks, tests and wasm lint on every push
 - [x] MIT licence
-- [ ] README with a short description and how to run it
+- [x] README with a short description and how to run it
 
 ## M1: From data to PDF, without a UI
 
