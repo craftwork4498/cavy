@@ -10,7 +10,9 @@ in [design.md](design.md).
 - [x] mise environment, prek hooks, AGENTS.md, design and backlog
 - [ ] Replace the placeholder crate with the workspace in the design
 - [ ] Copy the shareable template and fonts into `template/`, with licences
-- [ ] CI: run `mise run check` and a wasm build on every push
+      (copyright line: craftwork4498, as in `LICENSE`)
+- [x] CI: run the hooks, tests and wasm lint on every push
+- [x] MIT licence
 - [ ] README with a short description and how to run it
 
 ## M1: From data to PDF, without a UI
@@ -27,6 +29,7 @@ template.
 
 ## M2: Live editor
 
+- [ ] GitHub Pages workflow, and a release wasm build in CI, once there is an app
 - [ ] Leptos app shell with form and preview, and Edit/Preview tabs when narrow
 - [ ] Typst worker: load progress, numbered requests, keep the last good preview
 - [ ] Measure load time in real browsers and on a phone; try `wasm-opt`
@@ -50,19 +53,24 @@ template.
 - [ ] Test that an exported zip builds with the Typst CLI
 - [ ] Check by hand that an exported zip works on typst.app
 
-## M4: First release
+## M4: First release (MVP)
 
-- [ ] Decide hosting, name and domain, and licence (open questions in the design)
-- [ ] Deploy workflow
+- [ ] Decide the name and domain (open question in the design)
 - [ ] Strict Content Security Policy, with no third-party requests
 - [ ] Accessibility pass: keyboard, screen reader and contrast
 - [ ] Test in Firefox, Chrome and Safari, including mobile
 - [ ] Freeze schema version 1 and share codec version 1 with fixtures
 - [ ] Privacy note in the app
 
-## Later
+## M5: After the MVP
 
 - [ ] Cover letters
+- [ ] Spelling and grammar checking with Harper: measure its size, then add it
+      with British English and a personal dictionary
+- [ ] Read-only view of the generated Typst files
+
+## Later
+
 - [ ] Several saved CVs, and duplicating one to tailor it to a job
 - [ ] Design options: font, text size, margins, accent colour
 - [ ] More templates

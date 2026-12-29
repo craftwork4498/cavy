@@ -17,6 +17,8 @@ a general Typst editor (typst.app already does that well).
 | Decision | Choice | Why |
 |----------|--------|-----|
 | Site | Static, no backend | Free to host, and CVs are personal data we never want to hold |
+| Hosting | GitHub Pages | Free, simple, and already used for the owner's other projects |
+| Licence | MIT, for the app and the template | Friends can reuse either freely |
 | UI | Leptos CSR, built with trunk | Works as static files, shares Rust types with the generator, and matches the owner's other projects |
 | Rendering | The real Typst compiler, as wasm | The preview is the PDF, not an approximation of it |
 | Typst input | Generated `.typ` files | The zip contains exactly what was previewed, and people can read and edit it |
@@ -75,8 +77,9 @@ in Node 26 on the owner's laptop:
 | JavaScript imports needed | None |
 
 So rendering on every keystroke is realistic with a short debounce. The cost is
-the first download. We handle that by loading it in the worker after the form,
-showing progress, and caching it.
+the first download. GitHub Pages serves wasm with gzip but not brotli (checked
+29 December 2026), so expect about 9.9 MB. We handle that by loading it in the
+worker after the form, showing progress, and caching it.
 
 Not yet tested: a real browser, phones, and `wasm-opt`. The build used
 `opt-level = "s"`, LTO and one codegen unit.
@@ -141,8 +144,9 @@ Descriptions accept a small Markdown subset: `**bold**`, `*italic*` and
 escapes the rest, so `C#`, `$5`, `a_b` and `//` appear as typed. Links are
 limited to `http`, `https` and `mailto`.
 
-There is no raw Typst field. It would let a share link run arbitrary Typst in
-the visitor's browser, and people who want Typst can take the zip.
+There is no raw Typst field. A form field that accepts code would let one typo
+break the whole CV, and would let a share link run Typst its reader never saw.
+People who want to edit the Typst can take the zip.
 
 ## Getting your CV out, and back in
 
@@ -207,13 +211,20 @@ Narrow screens switch between Edit and Preview tabs.
 - **Share codec:** round trips, and fuzzing of malformed and oversized input.
 - **Browser:** end-to-end checks of edit, preview, export and import.
 
+## After the MVP
+
+**Cover letters.** A second document that reuses the name and contact details,
+based on the template's `letter.typ`.
+
+**Spelling and grammar.** [Harper](https://writewithharper.com) is written in
+Rust, is Apache-2.0 licensed and runs locally, so CV text still never leaves the
+browser. It should load on demand in its own worker, default to British English,
+and offer a personal dictionary: CVs are full of names and jargon that a checker
+flags wrongly. Its effect on download size has not been measured.
+
 ## Open questions
 
-1. **Hosting.** Suggested: GitHub Pages, as for the owner's other projects.
-   Check that the host compresses wasm, and its file size limit. Cloudflare
-   Pages is thought to cap files at 25 MiB, which the spike's 27.6 MiB exceeds.
-2. **Name and domain.** `cv-gen` is a working title. Settle this before release,
-   since share links depend on the address.
-3. **Licence.** The template is MIT. The app has no licence yet.
-4. **Cover letters.** The template has a matching one. Planned after the first
-   release, as a second document using the same name and contact details.
+1. **Name and domain.** `cv-gen` is a working title. Settle this before release,
+   since share links depend on the address. Without a custom domain the site is
+   served under `/<repo name>/`, so asset and share URLs must allow for a base
+   path.
