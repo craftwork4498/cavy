@@ -257,6 +257,12 @@ body:has(> .viewer) > header { flex-wrap: wrap; }
   .editing > .icon { order: 3; }
   .editing .brand { margin-right: 0; }
   header button, header .button { padding: 6px 9px; }
+  /* The menu goes under the whole header, which can wrap. Under its own button it
+     would cover others and run off the screen. */
+  header { position: relative; }
+  header .menu { position: static; }
+  header .menu-items { left: 0; top: 100%; border-radius: 0 0 8px 8px; }
+  header .menu-items button { padding: 10px 12px; }
   .icon { min-width: 36px; min-height: 36px; }
   .grip { display: none; }
   .card { padding: 10px; }

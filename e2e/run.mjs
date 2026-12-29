@@ -87,18 +87,19 @@ const more = async (page, title, action) => {
 
 // Check the page as it is now against WCAG 2.2 AA, in both themes and narrow.
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
-async function audit(page, screen) {
+// `part` limits it to some of the page.
+async function audit(page, screen, part) {
   await page.evaluate(axe);
   const found = [];
   for (const colorScheme of ["dark", "light"]) {
     for (const width of [1400, 320]) {
       await page.emulateMedia({ colorScheme });
       await page.setViewportSize({ width, height: 900 });
-      const issues = await page.evaluate(async () => {
-        const { violations } = await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] });
+      const issues = await page.evaluate(async (part) => {
+        const { violations } = await window.axe.run(part ?? document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] });
         const wide = document.documentElement.scrollWidth > innerWidth ? ["the page scrolls sideways"] : [];
         return wide.concat(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target} ${n.failureSummary.split("\n")[1]}`)));
-      });
+      }, part);
       found.push(...issues.map((i) => `${screen}, ${colorScheme}, ${width}px: ${i}`));
     }
   }
@@ -753,8 +754,29 @@ const tests = {
     await page.locator("#s1-hide").click();
     await page.locator("#s1-title").scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(shots, "hidden-section.png") });
+    found.push(...(await audit(page, "CV with a hidden section")));
+    // The open menu covers the form, as it should, but not the header's own buttons.
     await page.locator("summary").click();
-    found.push(...(await audit(page, "CV with a hidden section and the menu open")));
+    found.push(...(await audit(page, "CV with the menu open", "header")));
+    // Some systems have wide fonts, which wrap the buttons. Spacing does the same anywhere.
+    for (const spacing of ["", "2px"]) {
+      for (const width of [320, 390, 768, 1400]) {
+        await page.setViewportSize({ width, height: 900 });
+        const wrong = await page.evaluate((spacing) => {
+          for (const e of document.querySelectorAll("header, header button, header summary")) e.style.letterSpacing = spacing;
+          const box = (e) => e.getBoundingClientRect();
+          const menu = box(document.querySelector(".menu-items"));
+          const covered = [...document.querySelectorAll("header button, header a, header input")]
+            .filter((e) => !e.closest(".menu") && box(e).width > 0)
+            .filter((e) => box(e).right > menu.left && box(e).left < menu.right && box(e).bottom > menu.top && box(e).top < menu.bottom);
+          const off = menu.left < 0 || menu.right > innerWidth ? ["the menu is off the screen"] : [];
+          return off.concat(covered.map((e) => `the menu covers ${e.id || e.textContent}`));
+        }, spacing);
+        found.push(...wrong.map((w) => `${width}px, spacing "${spacing}": ${w}`));
+        if (width === 320) await page.screenshot({ path: join(shots, `menu-narrow${spacing && "-wrapped"}.png`) });
+      }
+    }
+    await page.evaluate(() => document.querySelectorAll("header, header *").forEach((e) => e.style.removeProperty("letter-spacing")));
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Share", exact: true }).click();
     const plainLink = (await page.locator("#share-link").inputValue()).split("share/")[1];
