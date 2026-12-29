@@ -76,17 +76,17 @@ fn body(body: &Body) -> Option<String> {
                 entry(e, &mut out);
             }
         }
-        Body::Skills { skills, columns: true } => {
+        Body::Skills { skills, columns: count @ 1.. } => {
             for s in skills.iter().filter(|s| !blank(&s.label) || !blank(&s.items)) {
                 let _ = write!(out, "  cv.skill({})[", string(&s.label));
                 bullets(&split_items(&s.items), "    ", "\n  ", &mut out);
                 out.push_str("],\n");
             }
             if !out.is_empty() {
-                out = format!("#cv.skill-columns(\n{out})\n");
+                out = format!("#cv.skill-columns({count},\n{out})\n");
             }
         }
-        Body::Skills { skills, columns: false } => {
+        Body::Skills { skills, columns: 0 } => {
             // One paragraph per category, not a grid, so that software reading
             // the PDF keeps each label with its skills.
             for s in skills.iter().filter(|s| !blank(&s.label) || !blank(&s.items)) {
@@ -270,13 +270,13 @@ mod tests {
         let skill = |label: &str, items: &str| Skill { label: label.into(), items: items.into() };
         let skills = vec![skill("Languages", "C#, Go (chi, sqlc),, Rust"), skill("", ""), skill("Other", "")];
         let section =
-            Section { title: "Skills".into(), body: Body::Skills { skills, columns: true }, ..Default::default() };
+            Section { title: "Skills".into(), body: Body::Skills { skills, columns: 2 }, ..Default::default() };
         let files = files(&Cv { sections: vec![section], ..Cv::blank() });
         assert_eq!(
             text(&files, "content/skills.typ"),
             r##"#import "../cv.typ"
 
-#cv.skill-columns(
+#cv.skill-columns(2,
   cv.skill("Languages")[
     - C\#
     - Go (chi, sqlc)

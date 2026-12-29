@@ -96,6 +96,7 @@ label, legend { font-size: 13px; color: var(--muted); }
 .date { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .date legend { margin-bottom: 4px; }
 .date select { width: 86px; }
+select.layout { width: auto; align-self: flex-start; }
 .date input[type=text] { width: 86px; }
 
 /* Layout */

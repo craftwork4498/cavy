@@ -100,19 +100,20 @@ fn incomplete_cvs_compile() {
     }
     let section = |body| Section { body, ..Default::default() };
     // Different numbers of columns, with and without labels and items.
-    let skills = |n: u32| {
+    let skills = |n: u32, columns: u8| {
         let skill = |i| Skill { label: pick(i, 0, "Label"), items: pick(i, 1, "One, two (a, b)") };
-        section(Body::Skills { skills: (1..=n).map(skill).collect(), columns: true })
+        section(Body::Skills { skills: (1..=n).map(skill).collect(), columns })
     };
     let cv = Cv {
         contact: vec!["one".into()],
         sections: vec![
             section(Body::Entries { entries }),
             section(Body::Employment { employers }),
-            skills(0),
-            skills(1),
-            skills(3),
-            skills(4),
+            skills(0, 2),
+            skills(1, 2),
+            skills(3, 3),
+            skills(4, 2),
+            skills(4, 3),
         ],
         ..Cv::blank()
     };

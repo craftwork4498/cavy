@@ -34,7 +34,7 @@ template.
 - [x] Typst worker: load progress, numbered requests, keep the last good preview
 - [ ] Measure load time on a real phone and a slow connection
 - [x] Forms for the header and profile, employment, entries, skills and text
-- [x] Optional column layout for skills
+- [x] Optional 2 or 3 column layout for skills
 - [x] Month and year date input, with "Present" and free text
 - [x] Bullet list editor, including multi-line paste
 - [x] Add, rename, reorder, hide and delete sections; page break before

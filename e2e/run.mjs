@@ -172,11 +172,18 @@ const tests = {
     await choose(page, "Start from the example");
     await rendered(page);
     const before = await page.locator(".page").first().getAttribute("src");
-    await page.getByLabel("Show in columns").check();
+    await page.getByLabel("Layout").selectOption("3 columns");
     await page.waitForFunction((old) => document.querySelector(".page").src !== old, before);
-    assert.equal((await saved(page)).sections[4].columns, true);
-    // Two of the labels, and the first skill of each, now share lines.
-    assert.match(await pdfText(page), /Languages +Systems & Infrastructure[^\n]*\n[^\n]*Rust[^\n]*Linux/);
+    assert.equal((await saved(page)).sections[4].columns, 3);
+    assert.match(await pdfText(page), /Languages +Systems & Infrastructure +Research/);
+    await page.getByLabel("Layout").selectOption("2 columns");
+    const text = await pdfText(page);
+    // Two of the labels, and the first skill of each, share lines.
+    assert.match(text, /Languages +Systems & Infrastructure\n[^\n]*Rust[^\n]*Linux/);
+    assert.match(text, /Research +Professional\n/);
+    await page.reload();
+    assert.equal(await page.getByLabel("Layout").inputValue(), "2");
+    await rendered(page);
     await page.locator(".preview").evaluate((el) => el.scrollTo(0, el.querySelector(".page").offsetHeight - 650));
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(shots, "skill-columns.png") });

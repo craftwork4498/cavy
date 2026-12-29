@@ -27,7 +27,7 @@ fn contents(store: Store) -> impl IntoView {
                     <div class="row">
                         {add_section(store, len, "Jobs", "Employment", || Body::Employment { employers: vec![Employer::blank()] })}
                         {add_section(store, len, "Dated items", "Projects", || Body::Entries { entries: vec![Entry::default()] })}
-                        {add_section(store, len, "Skills", "Skills", || Body::Skills { skills: vec![Skill::default()], columns: false })}
+                        {add_section(store, len, "Skills", "Skills", || Body::Skills { skills: vec![Skill::default()], columns: 0 })}
                         {add_section(store, len, "Text", "Interests", Body::default)}
                     </div>
                     <p class="hint">"Use dated items for education, projects, publications, volunteering and certificates."</p>
@@ -210,17 +210,20 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             let len = skills.len();
             view! {
                 <div class="field">
-                    <label class="check">
-                        <input type="checkbox" checked=columns aria-describedby=format!("s{i}-columns-hint") on:change=move |e| {
-                            let on = event_target_checked(&e);
+                    <label for=format!("s{i}-columns")>"Layout"</label>
+                    <select id=format!("s{i}-columns") class="layout" aria-describedby=format!("s{i}-columns-hint")
+                        on:change=move |e| {
+                            let count = event_target_value(&e).parse().unwrap_or(0);
                             store.type_in("skill-columns", |cv| {
                                 if let Some(Body::Skills { columns, .. }) = cv.sections.get_mut(i).map(|s| &mut s.body) {
-                                    *columns = on;
+                                    *columns = count;
                                 }
                             });
-                        } />
-                        "Show in columns"
-                    </label>
+                        }>
+                        <option value="0" selected=columns == 0>"One line per category"</option>
+                        <option value="2" selected=columns == 2>"2 columns"</option>
+                        <option value="3" selected=columns == 3>"3 columns"</option>
+                    </select>
                     <p class="hint" id=format!("s{i}-columns-hint")>
                         "Separate skills with commas. Columns take more space, and some recruitment software misreads them."
                     </p>

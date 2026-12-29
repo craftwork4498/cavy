@@ -57,12 +57,12 @@
   text(9pt, items)
 }
 
-// Skills side by side, up to three across. Some software that reads CVs
+// Skills side by side, `count` across. Some software that reads CVs
 // mixes up the text of columns, so `skills` is the safer choice.
-#let skill-columns(..groups) = {
+#let skill-columns(count, ..groups) = {
   let groups = groups.pos()
   block(above: 8pt, grid(
-    columns: (1fr,) * calc.min(3, groups.len()),
+    columns: (1fr,) * calc.min(count, groups.len()),
     column-gutter: 12pt,
     row-gutter: 12pt,
     ..groups,

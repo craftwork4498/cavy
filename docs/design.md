@@ -142,7 +142,8 @@ Illustrative shape:
 - Any section can be renamed, reordered, hidden, or started on a new page. Hiding
   keeps the data, for a role that hasn't started or a CV tailored to one job.
 - Skills show one line per category by default, because software that reads CVs
-  can mix up the text of columns. Columns, with a bullet per skill, are optional.
+  can mix up the text of columns. Two or three columns, with a bullet per skill, are
+  optional.
 - Dates are a month (`2024-04`), a year (`2021`), `present`, or free text.
 - An entry has an optional note after its dates, such as "Distinction" or
   "valid to Oct 2029". This is `date2` in the template.

@@ -56,9 +56,10 @@ pub enum Body {
     Skills {
         #[serde(default)]
         skills: Vec<Skill>,
-        /// Side by side with a bullet per skill, instead of a line per category.
-        #[serde(default, skip_serializing_if = "is_false")]
-        columns: bool,
+        /// How many categories to put side by side, with a bullet per skill: 2
+        /// or 3. Zero gives a line per category instead.
+        #[serde(default, skip_serializing_if = "is_zero", deserialize_with = "read_columns")]
+        columns: u8,
     },
     Text {
         #[serde(default)]
@@ -133,6 +134,25 @@ fn is_false(b: &bool) -> bool {
     !b
 }
 
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// Early test versions saved `true` for three columns.
+fn read_columns<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Columns {
+        On(bool),
+        Count(u8),
+    }
+    Ok(match Columns::deserialize(d)? {
+        Columns::On(false) | Columns::Count(0 | 1) => 0,
+        Columns::Count(2) => 2,
+        Columns::On(true) | Columns::Count(_) => 3,
+    })
+}
+
 #[derive(Debug, PartialEq)]
 pub enum LoadError {
     /// Not JSON, or not a Cavy file.
@@ -173,7 +193,7 @@ impl Cv {
             sections: vec![
                 section("Employment", Body::Employment { employers: vec![Employer::blank()] }),
                 section("Education", Body::Entries { entries: vec![Entry::default()] }),
-                section("Skills", Body::Skills { skills: vec![Skill::default()], columns: false }),
+                section("Skills", Body::Skills { skills: vec![Skill::default()], columns: 0 }),
                 section("Interests", Body::default()),
             ],
         }
@@ -284,6 +304,16 @@ mod tests {
             Cv::from_json(r#"{"format":"cavy","version":1,"sections":[{"kind":"nope"}]}"#),
             Err(LoadError::Damaged(_))
         ));
+    }
+
+    #[test]
+    fn skill_columns() {
+        for (json, want) in [("true", 3), ("false", 0), ("0", 0), ("1", 0), ("2", 2), ("3", 3), ("200", 3)] {
+            let json = format!(r#"{{"format":"cavy","version":1,"sections":[{{"kind":"skills","columns":{json}}}]}}"#);
+            let cv = Cv::from_json(&json).unwrap();
+            assert_eq!(cv.sections[0].body, Body::Skills { skills: vec![], columns: want }, "{json}");
+            assert_eq!(Cv::from_json(&cv.to_json()), Ok(cv));
+        }
     }
 
     #[test]
