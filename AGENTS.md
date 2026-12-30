@@ -62,7 +62,9 @@ mise run build     # build the site into dist/
 mise run e2e:setup # install the test browsers, once
 mise run e2e       # tests of dist/ in Firefox and Chromium, so build first
 mise run check     # every git hook on all files
-mise run publish:check # package the crates as crates.io would, uploading nothing
+mise run lint:msrv # check the command with the oldest Rust it supports
+mise run release:check # package the crates as crates.io would, uploading nothing
+mise run tag 0.2.0 # release the command (see docs/releasing.md); only when asked
 ```
 
 Hooks are defined in `prek.toml` and run by
@@ -103,7 +105,7 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
 - **A new field needs adding to the Word export too.** `docx.rs` doesn't use the Typst
   files, so nothing fails if it is left out.
 - **Published crates can only use files inside their own folder.** That is why `template/` is
-  in `cavy-core`. `mise run publish:check` finds mistakes. See `docs/releasing.md`.
+  in `cavy-core`. `mise run release:check` finds mistakes. See `docs/releasing.md`.
 - **The fonts are behind the `fonts` feature of `cavy-core`.** Never turn it on for
   `cavy-web`, which downloads them separately.
 - **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and

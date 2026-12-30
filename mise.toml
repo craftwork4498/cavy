@@ -59,7 +59,15 @@ description = "Browser tests of the site in dist/ (build it first; needs pdftote
 dir = "e2e"
 run = ["BROWSER=firefox node run.mjs", "BROWSER=chromium node run.mjs"]
 
-[tasks."publish:check"]
+[tasks."lint:msrv"]
+description = "Check the published crates with the minimum Rust version (rust-version in Cargo.toml)"
+run = """
+msrv=$(grep -m1 '^rust-version' Cargo.toml | cut -d'"' -f2)
+rustup toolchain list | grep -q "^$msrv-" || rustup toolchain install "$msrv" --profile minimal
+CARGO_TARGET_DIR=target/msrv cargo +"$msrv" check --locked --quiet -p cavy -p cavy-core -p cavy-render
+"""
+
+[tasks."release:check"]
 description = "Package and build the published crates as crates.io would, without uploading"
 run = "cargo publish --dry-run -p cavy-core -p cavy-render -p cavy"
 

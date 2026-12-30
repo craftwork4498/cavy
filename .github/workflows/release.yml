@@ -1,0 +1,110 @@
+# Publish the `cavy` command to crates.io and create a GitHub release when a
+# version tag is pushed (see `mise run tag`). The site isn't part of this: ci.yml
+# deploys it from main.
+#   git tag v0.2.0 && git push origin v0.2.0
+# The tag must match the workspace version in Cargo.toml.
+#
+# Publishing uses crates.io Trusted Publishing (no API token secret): each
+# crate must list this repository, `release.yml` and the `release`
+# environment under Settings -> Trusted Publishing on crates.io.
+#
+# No job uses a build cache: these jobs produce what users download, and a
+# poisoned cache entry could end up in a release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Releases run one at a time and are never cancelled half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          cache: false
+      - name: Tag matches the crate version
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "cavy") | .version')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the crate version $version"
+            exit 1
+          fi
+      - run: mise run check
+      - run: mise run lint:wasm
+      - run: mise run release:check
+
+  publish:
+    name: Publish to crates.io
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Add required reviewers to this environment in the repo settings to make
+    # publishing wait for approval.
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          cache: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      # In dependency order. Crates whose version is already on crates.io are
+      # skipped, so re-running after a partial failure works, and so does the
+      # first release (which has to be published by hand).
+      - name: Publish crates
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for crate in cavy-core cavy-render cavy; do
+            if curl -fsS -o /dev/null -A "cavy-release (GitHub Actions)" \
+                "https://crates.io/api/v1/crates/$crate/$version"; then
+              echo "$crate $version is already published; skipping"
+            else
+              cargo publish --locked -p "$crate"
+            fi
+          done
+
+  github-release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+
+  binaries:
+    name: Binaries
+    needs: github-release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/binaries.yml
+    with:
+      ref: ${{ github.ref_name }}
+      upload: true

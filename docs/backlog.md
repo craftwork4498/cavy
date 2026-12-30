@@ -86,9 +86,9 @@ template.
   - [x] Hide single bullets in one CV, so that each can pick from the same job
   - [x] Undo, backups, deleting, and the same item open in two tabs
 - [x] A `cavy` command that builds PDF and Word files from Cavy files
-- [ ] Publish it on crates.io (see `releasing.md`), then update the install command in the
-      README
-- [ ] Ready-made programs on GitHub releases, for people without Rust
+- [x] `mise run tag` to release it, with ready-made programs for Linux, macOS and Windows
+- [ ] First release: publish by hand and set up trusted publishing (see `releasing.md`), then
+      update the install instructions in the README
 - [x] Measure what Harper would cost (see the design)
 - [ ] Spelling and grammar checking with Harper: off until asked for, on prose only,
       with the filter in the design, British English and a personal dictionary
