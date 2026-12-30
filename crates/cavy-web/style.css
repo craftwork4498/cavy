@@ -195,6 +195,9 @@ progress { accent-color: var(--accent); flex: 1; max-width: 240px; }
 .bullets, .contacts, .skills { display: flex; flex-direction: column; gap: 6px; }
 .bullets li, .contacts li { display: flex; align-items: flex-start; gap: 4px; }
 .bullets li::before { content: "•"; color: var(--muted); line-height: 34px; padding: 0 4px; }
+/* As wide for "Show" as for "Hide", so that nothing moves. */
+.bullets .tools > button:first-child { min-width: 52px; }
+.bullets .hidden-item textarea { border-style: dashed; background: none; }
 .skills li { display: flex; align-items: flex-end; gap: 4px; }
 .skills .row { flex: 1; }
 .skills .row > .field:first-child { flex: 1 1 130px; }
@@ -203,7 +206,8 @@ progress { accent-color: var(--accent); flex: 1; max-width: 240px; }
 /* Keep long lists calm: show an item's buttons when it is in use. */
 @media (hover: hover) {
   .bullets .tools, .contacts .tools, .skills .tools { opacity: 0; }
-  li:hover > .tools, li:focus-within > .tools { opacity: 1; }
+  li:hover > .tools, li:focus-within > .tools, .hidden-item > .tools { opacity: 1; }
+  .bullets .tools .tools { opacity: 1; }
 }
 
 /* Menu */
@@ -279,5 +283,8 @@ body:has(> .viewer) > header { flex-wrap: wrap; }
   .card { padding: 10px; }
 }
 @media (max-width: 480px) {
+  /* The buttons would leave little room to type beside them. */
+  .bullets li { flex-wrap: wrap; justify-content: flex-end; }
+  .bullets textarea { flex: 1 1 calc(100% - 24px); }
   .editing .brand span { display: none; }
 }

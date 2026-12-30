@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cavy_core::Doc;
-use cavy_core::model::{PRESENT, parse_month};
+use cavy_core::model::{Bullet, PRESENT, parse_month};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{ClipboardEvent, HtmlTextAreaElement, KeyboardEvent};
@@ -111,17 +111,17 @@ fn utf16_len(s: &str) -> u32 {
 }
 
 /// Bullet points that behave like a list in a word processor.
-pub fn bullets(store: Store, id: String, items: Vec<String>, list: At<Vec<String>>) -> impl IntoView {
+pub fn bullets(store: Store, id: String, items: Vec<Bullet>, list: At<Vec<Bullet>>) -> impl IntoView {
     let len = items.len();
     let rows: Vec<_> = items
         .into_iter()
         .enumerate()
-        .map(|(i, value)| {
+        .map(|(i, Bullet { text: value, hidden })| {
             let bullet_id = |i: usize| format!("{id}-b{i}");
             let this = bullet_id(i);
             let item = {
                 let list = list.clone();
-                at(move |cv| list(cv)?.get_mut(i))
+                at(move |cv| Some(&mut list(cv)?.get_mut(i)?.text))
             };
             let on_key = {
                 let (list, item, this) = (list.clone(), item.clone(), this.clone());
@@ -138,8 +138,10 @@ pub fn bullets(store: Store, id: String, items: Vec<String>, list: At<Vec<String
                             let (before, _, after) = split(&el.value(), start, end);
                             store.change(Some(Focus { id: next.clone(), caret: Some(0) }), |cv| {
                                 if let Some(list) = list(cv).filter(|l| i < l.len()) {
-                                    list[i] = before;
-                                    list.insert(i + 1, after);
+                                    // Splitting a hidden one shouldn't reveal half of it.
+                                    let hidden = list[i].hidden && !after.is_empty();
+                                    list[i].text = before;
+                                    list.insert(i + 1, Bullet { text: after, hidden });
                                 }
                             });
                         }
@@ -149,13 +151,13 @@ pub fn bullets(store: Store, id: String, items: Vec<String>, list: At<Vec<String
                             let focus = previous.clone();
                             store.doc.with_untracked(|cv| {
                                 if let Some(list) = list(&mut cv.clone()) {
-                                    caret = list.get(i - 1).map_or(0, |s| utf16_len(s));
+                                    caret = list.get(i - 1).map_or(0, |b| utf16_len(&b.text));
                                 }
                             });
                             store.change(Some(Focus { id: focus, caret: Some(caret) }), |cv| {
                                 if let Some(list) = list(cv).filter(|l| i < l.len()) {
-                                    let text = list.remove(i);
-                                    list[i - 1].push_str(&text);
+                                    let removed = list.remove(i);
+                                    list[i - 1].text.push_str(&removed.text);
                                 }
                             });
                         }
@@ -183,14 +185,26 @@ pub fn bullets(store: Store, id: String, items: Vec<String>, list: At<Vec<String
                     let focus = Focus { id: format!("{id}-b{}", i + last), caret: Some(caret) };
                     store.change(Some(focus), |cv| {
                         if let Some(list) = list(cv).filter(|l| i < l.len()) {
-                            list.splice(i..=i, lines);
+                            let hidden = list[i].hidden;
+                            list.splice(i..=i, lines.into_iter().map(|text| Bullet { text, hidden }));
                         }
                     });
                 }
             };
             let field = this.clone();
+            let hide_id = format!("{this}-hide");
+            let hide = {
+                let (list, focus) = (list.clone(), hide_id.clone());
+                move |_| {
+                    store.change(Some(focus.clone().into()), |cv| {
+                        if let Some(b) = list(cv).and_then(|l| l.get_mut(i)) {
+                            b.hidden = !b.hidden;
+                        }
+                    })
+                }
+            };
             view! {
-                <li>
+                <li class:hidden-item=hidden>
                     <textarea id=this.clone() class="fit" rows="1" prop:value=value
                         aria-label=format!("Bullet {}", i + 1)
                         placeholder="Start with what you did, then the result"
@@ -202,7 +216,13 @@ pub fn bullets(store: Store, id: String, items: Vec<String>, list: At<Vec<String
                             set(store, &field, &item, el.value());
                         }
                     ></textarea>
-                    {list_buttons(store, this, "bullet", i, len, list.clone())}
+                    <span class="tools">
+                        <button type="button" class="icon" id=hide_id
+                            aria-label=format!("{} bullet {}", if hidden { "Show" } else { "Hide" }, i + 1)
+                            title=if hidden { "Show in the CV" } else { "Hide from the CV, but keep it here" }
+                            on:click=hide>{if hidden { "Show" } else { "Hide" }}</button>
+                        {list_buttons(store, this, "bullet", i, len, list.clone())}
+                    </span>
                 </li>
             }
         })
@@ -214,7 +234,7 @@ pub fn bullets(store: Store, id: String, items: Vec<String>, list: At<Vec<String
             <button type="button" class="add" on:click=move |_| {
                 store.change(Some(focus.clone().into()), |cv| {
                     if let Some(list) = list(cv) {
-                        list.push(String::new());
+                        list.push(Bullet::default());
                     }
                 });
             }>"+ Bullet"</button>

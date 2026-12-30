@@ -129,7 +129,7 @@ fn incomplete_cvs_compile() {
     let mut entries = vec![];
     let mut employers = vec![];
     for b in 0..64 {
-        let bullets = vec![pick(b, 5, "Bullet")];
+        let bullets: Bullets = [pick(b, 5, "Bullet")].into_iter().collect();
         entries.push(Entry {
             title: pick(b, 0, "Title"),
             organisation: pick(b, 1, "Org"),
@@ -273,7 +273,13 @@ fn any_text_survives() {
             .filter(|t| !t.trim().is_empty())
             .collect();
         for body in [
-            Body::Entries { entries: vec![Entry { title: "T".into(), bullets: texts.clone(), ..Default::default() }] },
+            Body::Entries {
+                entries: vec![Entry {
+                    title: "T".into(),
+                    bullets: texts.iter().map(String::as_str).collect(),
+                    ..Default::default()
+                }],
+            },
             Body::Text { text: texts.join("\n\n") },
             Body::Entries { entries: texts.iter().map(|t| Entry { title: t.clone(), ..Default::default() }).collect() },
         ] {
@@ -312,7 +318,7 @@ fn formatting_compiles_in_any_position() {
         }
     }
     let want: String = bullets.iter().map(|b| visible(b)).collect();
-    let entries = vec![Entry { title: "T".into(), bullets, ..Default::default() }];
+    let entries = vec![Entry { title: "T".into(), bullets: bullets.into_iter().collect(), ..Default::default() }];
     let cv = Cv { sections: vec![Section { body: Body::Entries { entries }, ..Default::default() }], ..Cv::blank() };
     assert_eq!(text(&render(&mut r, &cv)).replace('•', ""), format!("T{}", squash(&want)));
 }

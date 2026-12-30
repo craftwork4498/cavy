@@ -213,6 +213,15 @@ hard to tell where each came from. The form says which applies, beside the field
 - If another tab changes the shared details, open documents follow. If it changes
   the same document, a message offers to load the latest.
 
+### Hidden items
+
+Sections, jobs, roles, dated items and single bullets can be hidden, so one CV can hold
+more than it shows. Hidden parts are greyed in the form, stay in saved files, and
+are left out of PDFs, Word files and share links.
+
+A role's bullets are saved as plain text, as they always were, with the positions of
+hidden ones in an optional `hidden_bullets` beside them. So version 1 still holds.
+
 ### Copying between CVs
 
 "Copy from another CV" offers the jobs, dated items or skills that suit a section, or

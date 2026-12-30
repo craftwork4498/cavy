@@ -48,9 +48,9 @@ impl Piece {
             Piece::Employer(e) => {
                 let titles = if e.roles.len() > 1 { listed(e.roles.iter().map(|r| &r.title)) } else { String::new() };
                 let (from, until) = (e.roles.last().map_or("", |r| &r.from), e.roles.first().map_or("", |r| &r.until));
-                vec![titles, dates(from, until), bullets(e.roles.iter().flat_map(|r| &r.bullets))]
+                vec![titles, dates(from, until), bullets(e.roles.iter().flat_map(|r| r.bullets.iter()))]
             }
-            Piece::Entry(e) => vec![dates(&e.from, &e.until), bullets(&e.bullets)],
+            Piece::Entry(e) => vec![dates(&e.from, &e.until), bullets(e.bullets.iter())],
             Piece::Skill(s) => vec![one_line(&s.items)],
         };
         parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
@@ -65,8 +65,8 @@ fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-fn bullets<'a>(bullets: impl IntoIterator<Item = &'a String>) -> String {
-    match bullets.into_iter().filter(|b| !b.trim().is_empty()).count() {
+fn bullets<'a>(bullets: impl IntoIterator<Item = &'a Bullet>) -> String {
+    match bullets.into_iter().filter(|b| !b.text.trim().is_empty()).count() {
         0 => String::new(),
         n => count(n, "bullet", "bullets"),
     }

@@ -77,9 +77,9 @@ fn section_body(body: &crate::model::Body, out: &mut Body) {
     use crate::model::Body as B;
     match body {
         B::Employment { employers } => employers.iter().filter(|e| !e.hidden).for_each(|e| employer(e, out)),
-        B::Entries { entries } => entries.iter().filter(|e| !e.hidden && !e.is_empty()).for_each(|e| {
+        B::Entries { entries } => entries.iter().filter(|e| e.shown()).for_each(|e| {
             let dates = joined(&[&dates(&e.from, &e.until), &e.note], ", ");
-            out.alone = e.bullets.iter().all(|b| blank(b));
+            out.alone = !e.bullets.iter().any(Bullet::shown);
             out.title_row("Heading2", &e.title, &e.organisation, &dates);
             out.bullets(&e.bullets);
         }),
@@ -101,7 +101,7 @@ fn section_body(body: &crate::model::Body, out: &mut Body) {
 }
 
 fn employer(e: &Employer, out: &mut Body) {
-    let roles: Vec<&Role> = e.roles.iter().filter(|r| !r.hidden && !r.is_empty()).collect();
+    let roles: Vec<&Role> = e.roles.iter().filter(|r| r.shown()).collect();
     match roles[..] {
         [] if blank(&e.company) => {}
         [] => {
@@ -109,14 +109,14 @@ fn employer(e: &Employer, out: &mut Body) {
             out.title_row("Heading2", "", &e.company, "");
         }
         [r] => {
-            out.alone = r.bullets.iter().all(|b| blank(b));
+            out.alone = !r.bullets.iter().any(Bullet::shown);
             out.title_row("Heading2", &r.title, &e.company, &dates(&r.from, &r.until));
             out.bullets(&r.bullets);
         }
         [first, .., last] => {
             out.title_row("Heading2", "", &e.company, &dates(&last.from, &first.until));
             for r in roles {
-                out.alone = r.bullets.iter().all(|b| blank(b));
+                out.alone = !r.bullets.iter().any(Bullet::shown);
                 out.title_row("Heading3", &r.title, "", &dates(&r.from, &r.until));
                 out.bullets(&r.bullets);
             }
@@ -251,9 +251,9 @@ impl Body {
         });
     }
 
-    fn bullets(&mut self, items: &[String]) {
-        for b in items.iter().filter(|b| !blank(b)) {
-            self.paragraph("ListBullet", |p| p.rich(b));
+    fn bullets(&mut self, items: &[Bullet]) {
+        for b in items.iter().filter(|b| b.shown()) {
+            self.paragraph("ListBullet", |p| p.rich(&b.text));
         }
     }
 
@@ -379,12 +379,15 @@ mod tests {
         let mut example = Cv::example();
         example.sections[1].hidden = true;
         example.sections[2].page_break = true;
+        let crate::model::Body::Employment { employers } = &mut example.sections[0].body else { panic!() };
+        employers[0].roles[0].bullets[0].hidden = true;
         let docx = cv(&example);
         let got = read(&docx);
         let has = |style: &str, text: &str| {
             assert!(got.iter().any(|(s, t)| s == style && t == text), "no {style} {text:?} in {got:#?}");
         };
         assert_eq!(got[0], ("Title".into(), "Sam Taylor".into()));
+        assert!(!got.iter().any(|(_, t)| t.starts_with("Lead a team")));
         assert_eq!(got[1].1, "sam.taylor@example.com / +44 7700 900123 / Exampleton, England");
         has("Heading2", "Northwind Example Systems Ltd\tJan 2022 – Present");
         has("Heading3", "Senior Software Engineer\tApr 2024 – Present");
@@ -430,7 +433,7 @@ mod tests {
     fn odd_text_and_links_make_valid_files() {
         let odd = "<w:p> & \"q\" 'a' ]]> \u{0}\u{1}\u{b}\u{fffe}\u{ffff} é 🙂 \u{85}x";
         let link = "[a](https://e.com/<é>?a=1&b=\"2\"|{x}%zz%20[y])";
-        let entry = Entry { title: odd.into(), bullets: vec![odd.into(), link.into()], ..Default::default() };
+        let entry = Entry { title: odd.into(), bullets: [odd, link].into_iter().collect(), ..Default::default() };
         let section = Section {
             title: odd.into(),
             body: crate::model::Body::Entries { entries: vec![entry] },

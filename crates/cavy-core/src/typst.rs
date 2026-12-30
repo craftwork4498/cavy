@@ -166,14 +166,20 @@ fn body(body: &Body, id: &str) -> Option<String> {
             }
         }
         Body::Entries { entries } => {
-            for (j, e) in entries.iter().enumerate().filter(|(_, e)| !e.hidden) {
+            for (j, e) in entries.iter().enumerate().filter(|(_, e)| e.shown()) {
                 entry(e, &format!("{id}-e{j}"), &mut out);
             }
         }
         Body::Skills { skills, columns: count @ 1.. } => {
             for (j, s) in skills.iter().enumerate().filter(|(_, s)| !blank(&s.label) || !blank(&s.items)) {
                 let _ = write!(out, "  cv.skill({})[", content(&format!("{id}-k{j}"), &s.label));
-                bullets(&split_items(&s.items), |_| format!("{id}-k{j}-items"), "    ", "\n  ", &mut out);
+                bullets(
+                    split_items(&s.items).iter().map(String::as_str).enumerate(),
+                    |_| format!("{id}-k{j}-items"),
+                    "    ",
+                    "\n  ",
+                    &mut out,
+                );
                 out.push_str("],\n");
             }
             if !out.is_empty() {
@@ -203,8 +209,7 @@ fn body(body: &Body, id: &str) -> Option<String> {
 }
 
 fn employer(e: &Employer, id: &str, out: &mut String) {
-    let shown = |(_, r): &(usize, &Role)| !r.hidden && !r.is_empty();
-    let roles: Vec<_> = e.roles.iter().enumerate().filter(shown).collect();
+    let roles: Vec<_> = e.roles.iter().enumerate().filter(|(_, r)| r.shown()).collect();
     let company = content(&format!("{id}-company"), &e.company);
     if roles.is_empty() {
         if !blank(&e.company) {
@@ -224,16 +229,13 @@ fn employer(e: &Employer, id: &str, out: &mut String) {
             let _ = write!(out, ", until: {}", date(&r.until));
         }
         out.push_str(")[");
-        bullets(&r.bullets, |n| format!("{id}-b{n}"), "    ", "\n  ", out);
+        bullets(shown(&r.bullets), |n| format!("{id}-b{n}"), "    ", "\n  ", out);
         out.push_str("],\n");
     }
     out.push_str(")\n\n");
 }
 
 fn entry(e: &Entry, id: &str, out: &mut String) {
-    if e.is_empty() {
-        return;
-    }
     let title = content(&format!("{id}-title"), &e.title);
     let organisation = content(&format!("{id}-org"), &e.organisation);
     let from = mark(&format!("{id}-from"), &date(&e.from));
@@ -246,17 +248,28 @@ fn entry(e: &Entry, id: &str, out: &mut String) {
     if !blank(&e.note) {
         let _ = write!(out, ", date2: {}", content(&format!("{id}-note"), &e.note));
     }
-    if e.bullets.iter().any(|b| !blank(b)) {
+    if e.bullets.iter().any(Bullet::shown) {
         out.push_str(", desc: [");
-        bullets(&e.bullets, |n| format!("{id}-b{n}"), "  ", "\n", out);
+        bullets(shown(&e.bullets), |n| format!("{id}-b{n}"), "  ", "\n", out);
         out.push(']');
     }
     out.push_str(")\n\n");
 }
 
-fn bullets(items: &[String], id: impl Fn(usize) -> String, indent: &str, end: &str, out: &mut String) {
+/// The bullets to show, with their positions in the form.
+fn shown(bullets: &[Bullet]) -> impl Iterator<Item = (usize, &str)> {
+    bullets.iter().enumerate().filter(|(_, b)| b.shown()).map(|(i, b)| (i, b.text.as_str()))
+}
+
+fn bullets<'a>(
+    items: impl Iterator<Item = (usize, &'a str)>,
+    id: impl Fn(usize) -> String,
+    indent: &str,
+    end: &str,
+    out: &mut String,
+) {
     let mut any = false;
-    for (i, b) in items.iter().enumerate().filter(|(_, b)| !blank(b)) {
+    for (i, b) in items.filter(|(_, b)| !blank(b)) {
         let _ = write!(out, "\n{indent}- {}", mark(&id(i), &to_typst(b)));
         any = true;
     }

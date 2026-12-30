@@ -83,7 +83,7 @@ template.
 - [ ] Linked items: change a job in one CV and it changes in the others (see the design)
   - [ ] "Keep in sync" beside "Copy" in the dialog, with copy as the default
   - [ ] A label saying how many CVs share an item, and a way to unlink it
-  - [ ] Hide single bullets in one CV, so that each can pick from the same job
+  - [x] Hide single bullets in one CV, so that each can pick from the same job
   - [ ] Undo, backups, deleting, and the same item open in two tabs
 - [x] Measure what Harper would cost (see the design)
 - [ ] Spelling and grammar checking with Harper: off until asked for, on prose only,

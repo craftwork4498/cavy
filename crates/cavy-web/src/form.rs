@@ -452,7 +452,7 @@ fn role(store: Store, id: String, k: usize, len: usize, r: Role, list: At<Vec<Ro
                 {date(store, format!("{id}-from"), "From", r.from, part(&list, k, |r| &mut r.from), false)}
                 {date(store, format!("{id}-until"), "Until", r.until, part(&list, k, |r| &mut r.until), true)}
             </div>
-            {bullets(store, id, r.bullets, part(&list, k, |r| &mut r.bullets))}
+            {bullets(store, id, r.bullets.0, part(&list, k, |r| &mut r.bullets.0))}
         </div>
     }
 }
@@ -470,7 +470,7 @@ fn entry(store: Store, parent: String, j: usize, len: usize, e: Entry, list: At<
             {date(store, format!("{id}-until"), "Until", e.until, part(&list, j, |e| &mut e.until), true)}
             {text(store, format!("{id}-note"), "Note after the dates", "Distinction, valid to 2029…", e.note, part(&list, j, |e| &mut e.note))}
         </div>
-        {bullets(store, id.clone(), e.bullets, part(&list, j, |e| &mut e.bullets))}
+        {bullets(store, id.clone(), e.bullets.0, part(&list, j, |e| &mut e.bullets.0))}
     };
     shell(
         store,

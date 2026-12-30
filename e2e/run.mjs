@@ -208,6 +208,32 @@ const tests = {
     assert.equal((await bullets())[1], "**four**");
   },
 
+  async "hide single bullets"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    await page.locator("#s0-e0-r0-b1").hover();
+    await page.locator("#s0-e0-r0-b1-hide").click();
+    await page.waitForFunction(() => document.activeElement.id === "s0-e0-r0-b1-hide" && document.activeElement.textContent === "Show");
+    const role = async () => (await saved(page)).sections[0].employers[0].roles[0];
+    assert.deepEqual((await role()).hidden_bullets, [1]);
+    let text = await pdfText(page);
+    assert.match(text, /Lead a team/);
+    assert.doesNotMatch(text, /Cut infrastructure/);
+    // It stays hidden when it moves, and when it is split.
+    await page.locator("#s0-e0-r0-b1-up").click();
+    await page.locator("#s0-e0-r0-b0").evaluate((el) => { el.focus(); el.setSelectionRange(3, 3); });
+    await page.keyboard.press("Enter");
+    assert.deepEqual((await role()).hidden_bullets, [0, 1]);
+    assert.deepEqual((await role()).bullets.slice(0, 3).map((b) => b.slice(0, 9)), ["Cut", " infrastr", "Lead a te"]);
+    assert.deepEqual(await audit(page, "hidden bullets"), []);
+    await page.screenshot({ path: join(shots, "hidden-bullet.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("#s0-e0-r0-title").evaluate((el) => el.scrollIntoView());
+    await page.screenshot({ path: join(shots, "hidden-bullet-phone.png") });
+    await page.locator("#s0-e0-r0-b0-hide").click();
+    assert.deepEqual((await role()).hidden_bullets, [1]);
+  },
+
   async "sections, dates and roles"() {
     const page = await open();
     await choose(page, "Start blank");

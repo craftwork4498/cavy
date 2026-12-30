@@ -110,6 +110,80 @@ pub struct Employer {
     pub collapsed: bool,
 }
 
+/// One line of a list, which a CV can leave out without losing it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bullet {
+    pub text: String,
+    pub hidden: bool,
+}
+
+impl Bullet {
+    /// Whether it appears in the CV.
+    pub fn shown(&self) -> bool {
+        !self.hidden && !self.text.trim().is_empty()
+    }
+}
+
+impl<T: Into<String>> From<T> for Bullet {
+    fn from(text: T) -> Bullet {
+        Bullet { text: text.into(), hidden: false }
+    }
+}
+
+/// Saved as their texts, with the positions of any hidden ones beside them, so
+/// that files from before bullets could be hidden read the same.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SavedBullets", into = "SavedBullets")]
+pub struct Bullets(pub Vec<Bullet>);
+
+#[derive(Serialize, Deserialize)]
+struct SavedBullets {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bullets: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    hidden_bullets: Vec<usize>,
+}
+
+impl From<SavedBullets> for Bullets {
+    fn from(saved: SavedBullets) -> Bullets {
+        let mut bullets: Bullets = saved.bullets.into_iter().collect();
+        for i in saved.hidden_bullets {
+            if let Some(b) = bullets.get_mut(i) {
+                b.hidden = true;
+            }
+        }
+        bullets
+    }
+}
+
+impl From<Bullets> for SavedBullets {
+    fn from(bullets: Bullets) -> SavedBullets {
+        SavedBullets {
+            hidden_bullets: bullets.iter().enumerate().filter(|(_, b)| b.hidden).map(|(i, _)| i).collect(),
+            bullets: bullets.0.into_iter().map(|b| b.text).collect(),
+        }
+    }
+}
+
+impl<T: Into<Bullet>> FromIterator<T> for Bullets {
+    fn from_iter<I: IntoIterator<Item = T>>(items: I) -> Bullets {
+        Bullets(items.into_iter().map(Into::into).collect())
+    }
+}
+
+impl std::ops::Deref for Bullets {
+    type Target = Vec<Bullet>;
+    fn deref(&self) -> &Vec<Bullet> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Bullets {
+    fn deref_mut(&mut self) -> &mut Vec<Bullet> {
+        &mut self.0
+    }
+}
+
 /// Dates are `2024-04`, a year, `present`, or any other text.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Role {
@@ -121,8 +195,8 @@ pub struct Role {
     pub until: String,
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub bullets: Vec<String>,
+    #[serde(flatten)]
+    pub bullets: Bullets,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -140,8 +214,8 @@ pub struct Entry {
     pub note: String,
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub bullets: Vec<String>,
+    #[serde(flatten)]
+    pub bullets: Bullets,
     #[serde(skip)]
     pub collapsed: bool,
 }
@@ -258,9 +332,15 @@ impl Cv {
             match &mut section.body {
                 Body::Employment { employers } => {
                     employers.retain(|e| !e.hidden);
-                    employers.iter_mut().for_each(|e| e.roles.retain(|r| !r.hidden));
+                    for e in employers {
+                        e.roles.retain(|r| !r.hidden);
+                        e.roles.iter_mut().for_each(|r| r.bullets.retain(|b| !b.hidden));
+                    }
                 }
-                Body::Entries { entries } => entries.retain(|e| !e.hidden),
+                Body::Entries { entries } => {
+                    entries.retain(|e| !e.hidden);
+                    entries.iter_mut().for_each(|e| e.bullets.retain(|b| !b.hidden));
+                }
                 Body::Skills { .. } | Body::Text { .. } => {}
             }
         }
@@ -343,13 +423,20 @@ impl Employer {
 
 impl Role {
     pub fn blank() -> Role {
-        Role { until: PRESENT.into(), bullets: vec![String::new()], ..Default::default() }
+        Role { until: PRESENT.into(), bullets: Bullets(vec![Bullet::default()]), ..Default::default() }
     }
 
-    /// Whether there is nothing worth showing. The end date alone isn't, as new
+    /// Whether nothing has been entered. The end date alone doesn't count, as new
     /// roles have one.
     pub(crate) fn is_empty(&self) -> bool {
-        [&self.title, &self.from].into_iter().chain(&self.bullets).all(|s| s.trim().is_empty())
+        let fields = [&self.title, &self.from].into_iter();
+        fields.chain(self.bullets.iter().map(|b| &b.text)).all(|s| s.trim().is_empty())
+    }
+
+    /// Whether any of it appears in the CV.
+    pub(crate) fn shown(&self) -> bool {
+        let fields = [&self.title, &self.from];
+        !self.hidden && (fields.iter().any(|s| !s.trim().is_empty()) || self.bullets.iter().any(Bullet::shown))
     }
 }
 
@@ -394,10 +481,18 @@ impl Section {
 }
 
 impl Entry {
-    /// Whether there is nothing to show.
+    fn fields(&self) -> [&String; 5] {
+        [&self.title, &self.organisation, &self.from, &self.until, &self.note]
+    }
+
+    /// Whether nothing has been entered.
     pub(crate) fn is_empty(&self) -> bool {
-        let fields = [&self.title, &self.organisation, &self.from, &self.until, &self.note];
-        fields.into_iter().chain(&self.bullets).all(|s| s.trim().is_empty())
+        self.fields().into_iter().chain(self.bullets.iter().map(|b| &b.text)).all(|s| s.trim().is_empty())
+    }
+
+    /// Whether any of it appears in the CV.
+    pub(crate) fn shown(&self) -> bool {
+        !self.hidden && (self.fields().iter().any(|s| !s.trim().is_empty()) || self.bullets.iter().any(Bullet::shown))
     }
 }
 
@@ -448,6 +543,24 @@ mod tests {
             Cv::from_json(r#"{"format":"cavy","version":1,"sections":[{"kind":"nope"}]}"#),
             Err(LoadError::Damaged(_))
         ));
+    }
+
+    #[test]
+    fn hidden_bullets() {
+        let json = r#"{"title":"T","bullets":["a","b","c"],"hidden_bullets":[1]}"#;
+        let role: Role = serde_json::from_str(json).unwrap();
+        assert_eq!(role.bullets.iter().map(Bullet::shown).collect::<Vec<_>>(), [true, false, true]);
+        assert_eq!(serde_json::to_string(&role).unwrap(), json);
+        // Positions that don't exist are ignored.
+        let odd: Entry = serde_json::from_str(r#"{"bullets":["a"],"hidden_bullets":[7,0,0]}"#).unwrap();
+        assert_eq!(odd.bullets, Bullets(vec![Bullet { text: "a".into(), hidden: true }]));
+
+        let mut cv = Cv::example();
+        let Body::Employment { employers } = &mut cv.sections[0].body else { panic!() };
+        employers[0].roles[0].bullets[1].hidden = true;
+        assert_eq!(Cv::from_json(&cv.to_json()), Ok(cv.clone()));
+        assert!(cv.to_json().contains("Cut infrastructure"));
+        assert!(!cv.for_sharing(true).to_json().contains("Cut infrastructure"));
     }
 
     #[test]
