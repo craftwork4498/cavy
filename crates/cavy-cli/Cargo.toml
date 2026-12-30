@@ -13,8 +13,12 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-cavy-core = { workspace = true, features = ["fonts"] }
+cavy-core = { workspace = true, features = ["fonts", "spell"] }
 cavy-render.workspace = true
 clap = { version = "4", features = ["derive"] }
 # For today's date where the user is, which the standard library can't tell.
 jiff = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+# For cavy.toml.
+toml = "1"

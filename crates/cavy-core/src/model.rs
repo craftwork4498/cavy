@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::library::Content;
+use crate::prose::Spot;
 use crate::typst::File;
 
 pub const FORMAT: &str = "cavy";
@@ -370,6 +371,9 @@ pub trait Doc: Clone + PartialEq + Serialize + Send + Sync + 'static {
         None
     }
 
+    /// Go through the parts written in sentences, leaving out what is hidden.
+    fn prose(&mut self, visit: &mut dyn FnMut(Spot, &mut String));
+
     /// The Typst project. `today` is the date to put on a letter without one.
     fn typst_files(&self, today: &str) -> Vec<File>;
 
@@ -423,6 +427,10 @@ impl Doc for Cv {
         let mut cv = self.clone();
         crate::links::unlink_all(&mut cv);
         serde_json::to_string_pretty(&cv).expect("a document always serialises") + "\n"
+    }
+
+    fn prose(&mut self, visit: &mut dyn FnMut(Spot, &mut String)) {
+        crate::prose::cv(self, visit);
     }
 
     fn typst_files(&self, _: &str) -> Vec<File> {

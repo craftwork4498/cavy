@@ -1,5 +1,9 @@
 //! `cavy`: builds CVs and cover letters from Cavy files, without a browser.
 
+mod check;
+mod config;
+mod json;
+
 use std::collections::HashSet;
 use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
@@ -25,6 +29,23 @@ enum Command {
   cavy build cv.cavy.json -o cv.docx           a Word file
   cavy build *.cavy.json -f pdf,docx -o out/   several, into a folder")]
     Build(Build),
+    /// Look for spelling and grammar mistakes
+    #[command(visible_alias = "lint")]
+    #[command(after_help = r#"Examples:
+  cavy check cv.cavy.json                      list what looks wrong
+  cavy check cv.cavy.json --fix                correct the clear mistakes
+  cavy check *.cavy.json --format json         a report for other programs
+
+Settings, such as words to accept, come from cavy.toml in this folder and from
+cavy/config.toml in your own settings folder, usually ~/.config:
+
+  [check]
+  words = ["Keycloak", "Wireshark"]
+  english = "british"
+  ignore = ["style"]
+
+The exit code is 0 if nothing is wrong, 1 if something is, and 2 if a file couldn't be checked."#)]
+    Check(check::Check),
     /// Show the open source licences of what this program includes
     #[command(visible_alias = "licences")]
     Licenses,
@@ -85,6 +106,7 @@ enum Output {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Build(build) => run(build),
+        Command::Check(options) => check::run(&options),
         Command::Licenses => licenses(),
     };
     match result {
@@ -101,10 +123,14 @@ fn main() -> ExitCode {
 const LICENSES: &str = include_str!("../THIRD-PARTY-LICENSES.txt");
 
 fn licenses() -> Result<bool, String> {
-    match std::io::stdout().write_all(LICENSES.as_bytes()) {
+    print(LICENSES).map(|()| true)
+}
+
+fn print(text: &str) -> Result<(), String> {
+    match std::io::stdout().write_all(text.as_bytes()) {
         // The reader has seen enough, as with `cavy licenses | head`.
-        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(true),
-        written => written.map(|()| true).map_err(|e| format!("couldn't write to standard output: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        written => written.map_err(|e| format!("couldn't write to standard output: {e}")),
     }
 }
 
@@ -121,10 +147,7 @@ fn run(build: Build) -> Result<bool, String> {
     let mut all = true;
     for file in &build.files {
         if let Err(e) = builder.build(file) {
-            eprintln!(
-                "error: {}: {e}",
-                if is_dash(file) { "standard input".into() } else { file.display().to_string() }
-            );
+            eprintln!("error: {}: {e}", shown(file));
             all = false;
         }
     }
@@ -133,6 +156,10 @@ fn run(build: Build) -> Result<bool, String> {
 
 fn is_dash(path: &Path) -> bool {
     path.as_os_str() == "-"
+}
+
+fn shown(file: &Path) -> String {
+    if is_dash(file) { "standard input".into() } else { file.display().to_string() }
 }
 
 /// Work out the formats and the output, before doing anything.
@@ -210,7 +237,7 @@ struct Builder {
 
 impl Builder {
     fn build(&mut self, file: &Path) -> Result<(), String> {
-        match read(file)? {
+        match parse(&read(file)?)? {
             Content::Cv(cv) => self.make(file, &cv),
             Content::Letter(letter) => {
                 let prompts = letter.prompts();
@@ -260,16 +287,21 @@ impl Builder {
     }
 }
 
-fn read(file: &Path) -> Result<Content, String> {
+fn read(file: &Path) -> Result<String, String> {
     let json = if is_dash(file) {
         let mut json = String::new();
         std::io::stdin().read_to_string(&mut json).map(|_| json)
     } else {
         std::fs::read_to_string(file)
     };
-    let json = json.map_err(|e| format!("couldn't read it: {e}"))?;
-    // Windows editors may add this, and JSON doesn't allow it.
-    let json = json.trim_start_matches('\u{feff}');
+    json.map_err(|e| format!("couldn't read it: {e}"))
+}
+
+/// Windows editors may add this, and JSON doesn't allow it.
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
+fn parse(json: &str) -> Result<Content, String> {
+    let json = json.trim_start_matches(BYTE_ORDER_MARK);
     Content::from_json(json).map_err(|e| match e {
         LoadError::NotCavy if Backup::is_backup(json) => {
             "this is a backup of several documents. Open it in Cavy and save the one you want as a Cavy file".into()

@@ -28,15 +28,19 @@ run = ["cargo fmt --all", "taplo fmt"]
 
 [tasks.lint]
 description = "Clippy, warnings are errors"
-run = "cargo clippy --workspace --exclude cavy-web --all-targets -- -D warnings"
+run = "cargo clippy --workspace --exclude cavy-web --exclude cavy-speller --all-targets -- -D warnings"
 
 [tasks."lint:wasm"]
 description = "Clippy for the browser target, warnings are errors"
-run = "cargo clippy --package cavy-web --package cavy-worker --target wasm32-unknown-unknown -- -D warnings"
+run = [
+  "cargo clippy --package cavy-web --package cavy-worker --target wasm32-unknown-unknown -- -D warnings",
+  # The flag is explained in crates/cavy-speller/src/lib.rs.
+  """RUSTFLAGS='--cfg getrandom_backend="custom"' cargo clippy --package cavy-speller --target wasm32-unknown-unknown --target-dir target/speller -- -D warnings""",
+]
 
 [tasks.test]
 description = "Run all tests"
-run = "cargo test --workspace --exclude cavy-web"
+run = "cargo test --workspace --exclude cavy-web --exclude cavy-speller"
 
 [tasks.web]
 description = "Serve the web app on :8080, rebuilding on changes"

@@ -13,6 +13,8 @@ exclude = ["tests"]
 [features]
 # The fonts themselves, 2.5 MB. The site downloads them separately instead.
 fonts = []
+# Spelling and grammar checking, which adds several megabytes.
+spell = ["dep:harper-core"]
 
 [dependencies]
 serde.workspace = true
@@ -20,6 +22,8 @@ serde_json.workspace = true
 miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 base64 = "0.23"
 # Files are stored uncompressed, which avoids another compressor in the wasm.
+# An exact version, as what it finds changes between them.
+harper-core = { version = "=3.2.0", default-features = false, optional = true }
 zip = { version = "9", default-features = false }
 
 [dev-dependencies]

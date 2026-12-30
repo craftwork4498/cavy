@@ -49,6 +49,19 @@
       "file": "hayro-cmap.txt"
     },
     {
+      "title": "Dictionary for checking spelling",
+      "crate": "harper-core",
+      "version": "3.2.0",
+      "about": "From the Harper project, https://writewithharper.com, under the Apache License 2.0. Harper started it from SCOWL, by Kevin Atkinson, whose notice is below, and added words from other dictionaries under the MIT licence.",
+      "file": "scowl.txt"
+    },
+    {
+      "title": "Language models for checking grammar",
+      "crate": "harper-brill",
+      "version": "3.2.0",
+      "about": "From the Harper project, under the Apache License 2.0. Harper trained them on the Universal Dependencies treebanks for English, including GUM, the Georgetown University Multilayer corpus, https://gucorpling.org/gum/. Its annotations are under Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/, and its texts under several Creative Commons licences, listed at https://github.com/amir-zeldes/gum/blob/master/LICENSE.md. None of those texts are included here."
+    },
+    {
       "title": "The Rust standard library",
       "file": "rust.txt"
     },

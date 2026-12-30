@@ -22,6 +22,9 @@ const ALLOWED = {
   "CC0-1.0": /CC0 1\.0/i,
   "Apache-2.0": /Apache License\s+Version 2\.0/i,
   "Apache-2.0 WITH LLVM-exception": /LLVM Exceptions/i,
+  // Changes to these libraries would have to be published. We make none, and say where
+  // to find them.
+  "MPL-2.0": /Mozilla Public License,? Version 2\.0/i,
 };
 const order = Object.keys(ALLOWED);
 
@@ -29,6 +32,7 @@ const order = Object.keys(ALLOWED);
 const SHIPPED = {
   "cavy-web": ["wasm32-unknown-unknown"],
   "cavy-worker": ["wasm32-unknown-unknown"],
+  "cavy-speller": ["wasm32-unknown-unknown"],
   "cavy": ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"],
 };
 
@@ -174,7 +178,7 @@ const parts = [
   heading("2. FONTS, DATA AND OTHER PARTS"),
   ...extras.map((e) => [`--- ${e.title} ---`, e.about && wrap(e.about), e.text].filter(Boolean).join("\n\n")),
   heading("3. LIBRARIES"),
-  wrap("Each with the licence we use it under. A few only help to build the others."),
+  wrap("Each with the licence we use it under. A few only help to build the others. None has been changed, and the address beside each, or https://crates.io, has its source code."),
   rows.join("\n"),
   heading("4. LICENCES OF THE LIBRARIES"),
   wrap("Typst's own fonts (Libertinus, New Computer Modern and DejaVu) are mentioned in one of its notices, but are not included in Cavy."),

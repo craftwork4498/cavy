@@ -6,8 +6,8 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-# As for Typst.
-rust-version = "1.92"
+# What Harper needs. Typst alone would be 1.92.
+rust-version = "1.97"
 repository = "https://github.com/craftwork4498/cavy"
 homepage = "https://craftwork4498.github.io/cavy/"
 

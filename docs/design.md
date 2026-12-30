@@ -452,36 +452,62 @@ menu. The command prints it, and the ready-made programs come with it.
 
 ## After the MVP
 
-**Spelling and grammar.** [Harper](https://writewithharper.com) is written in
-Rust, is Apache-2.0 licensed and runs locally, so CV text still never leaves the
-browser. It should load on demand in its own worker, default to British English,
-and offer a personal dictionary: CVs are full of names and jargon that a checker
-flags wrongly.
+### Spelling and grammar
 
-Measured on 29 December 2026 with a throwaway build of `harper-core` 3.2.0, in Node on
-the owner's laptop:
+[Harper](https://writewithharper.com) does the checking. It is written in Rust, is
+Apache-2.0 licensed and runs locally, so CV text still never leaves the browser.
+Browsers already check spelling in the larger text boxes, for free. Harper adds some
+grammar, the same results in every browser, a list of problems to work through, and the
+same checks from the command line.
+
+- **`prose.rs` in `cavy-core`** knows which parts of a document are sentences: the profile,
+  text sections, bullets and the body of a letter. It leaves out anything hidden, and
+  titles, names and skills, where nearly every flag would be wrong. It has no Harper in it,
+  so the page can use it.
+- **`spell.rs`** runs Harper, behind the `spell` feature. It isn't a crate of its own because
+  each crate on crates.io needs setting up by hand. `cavy-web` must never turn it on.
+- **`cavy-speller`** is that as wasm. The page fetches it only when someone chooses "Check
+  spelling and grammar", in a worker of its own that ends when the dialog closes, which frees
+  its memory. `worker.js` runs either module.
+
+**Positions.** Harper reads the text without its marks (`**bold**`), so the Markdown parser
+also says where each character came from. A correction is the smallest edit that makes it, and
+isn't offered if it would remove a mark. `cavy check` finds the same place in the JSON file,
+to report the line and to fix it without changing anything else there.
+
+**Clear mistakes.** `--fix`, and "Fix the clear mistakes" on the site, only make changes that
+are very likely right. In grammar, that is where there is one suggestion. In spelling, it is
+letters swapped, a doubled letter missed or added, or the wrong capitals, with no other word as
+close. "Enviroment" is reported but not fixed: a rule that fixed it would also turn an unknown
+product name into the nearest word, and nobody would notice.
+
+**Wrong flags** are the real cost. On a real CV, Harper alone flagged 24 things in the prose,
+none a mistake. We skip acronyms, mixed-case words, words with digits, initials, addresses,
+capitalised words in mid-sentence, prompts in letters, some fussy style rules, and a short list
+of words that CVs use. That left 2, both names at the start of a bullet. The price is that it
+misses a misspelt name. People can also ignore a problem until they close the document, or add a
+word to their dictionary, which is `cavy.words` in the browser's storage.
 
 | Measure | Result |
 |---------|--------|
-| Extra download, only when turned on | 7.5 MB raw, 2.5 MB gzip |
-| Starting it | 0.8 to 1.4 s |
-| Checking a full two-page CV | 0.5 s the first time, 75 ms after |
-| Checking one field | under 3 ms |
-| Memory | 156 MB at first, 268 MB after a CV |
-| Extra build time | 47 s |
-| Planted mistakes found | 9 of 15 |
-| Flags in the prose of a real CV | 24, none a real mistake |
-| The same after filtering | 1, also wrong |
+| Extra download, only when used | 6.9 MB raw, 2.5 MB gzip |
+| Memory | 156 MB at first, 268 MB after a CV (measured in Node) |
+| Planted mistakes found | 9 of 14 |
 
-So size and speed are fine, and wrong flags are the real cost. The filter skips
-acronyms, mixed-case words, words with digits, initials, and capitalised words in
-mid-sentence. It also drops four fussy style rules. It found the same 9 mistakes, but
-misses a misspelt name. The memory comes on top of Typst's and is untested on phones.
-British English accepts `-ize` as well as `-ise`.
+British English is the default, and people can choose another. It accepts `-ize` as well as
+`-ise`. The version of Harper is exact, because what it finds changes between versions.
 
-Browsers already check spelling in the larger text boxes, for free. What Harper adds
-is some grammar, the same results in every browser, and a list of problems to work
-through.
+**Settings.** `cavy.toml`, in the current folder, and `cavy/config.toml` in the person's own
+settings folder. There is no standard file for words to accept: each tool has its own, and this
+one has room for more. Unknown names in it are errors, as they are most likely misspelt. It
+only has settings for the command. What a document says and looks like belongs in the document,
+or the command and the site would make different PDFs from the same file.
+
+**Licences.** Harper's grammar rules use small language models, which can't be left out. They
+were trained on text that includes GUM, parts of which allow only non-commercial use. Harper
+ships the models as Apache-2.0, but hasn't answered
+[a question about that](https://github.com/Automattic/harper/issues/4468). Cavy is free, and
+credits GUM in its licences. Anyone selling a program based on Cavy should look into it.
 
 ## Address
 

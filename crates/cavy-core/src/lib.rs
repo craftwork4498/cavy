@@ -9,7 +9,10 @@ pub mod markup;
 pub mod model;
 pub mod places;
 pub mod project;
+pub mod prose;
 pub mod share;
+#[cfg(feature = "spell")]
+pub mod spell;
 pub mod typst;
 
 pub use letter::Letter;

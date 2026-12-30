@@ -22,6 +22,8 @@ fn cavy(dir: &Path, args: &str, input: &str) -> (i32, Vec<u8>, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_cavy"))
         .args(args.split_whitespace())
         .current_dir(dir)
+        // Not the settings of whoever is running the tests.
+        .env("XDG_CONFIG_HOME", dir.join("own"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -138,6 +140,133 @@ fn refuses_what_would_lose_or_confuse() {
     let (code, _, err) = cavy(&dir, "build cv.cavy.json other/cv.cavy.json -o out/", "");
     assert_eq!(code, 1);
     assert!(err.contains("already written"), "{err}");
+}
+
+/// A folder with a CV that has two clear mistakes and one that isn't.
+fn mistakes(name: &str) -> PathBuf {
+    let dir = folder(name);
+    // Laid out in a way that Cavy wouldn't, with a key that it doesn't know.
+    let json = "{\"format\": \"cavy\", \"version\": 1, \"mine\": 7,\n  \"profile\": \"Caf\\u00e9 \\\"owner\\\", recieved teh zorblax.\"}\n";
+    std::fs::write(dir.join("bad.json"), json).unwrap();
+    dir
+}
+
+fn text(out: Vec<u8>) -> String {
+    String::from_utf8(out).unwrap()
+}
+
+#[test]
+fn checks_spelling() {
+    let dir = mistakes("check");
+    let (code, out, err) = cavy(&dir, "check cv.cavy.json letter.cavy.json", "");
+    assert_eq!((code, text(out).as_str(), err.as_str()), (0, "Nothing looks wrong.\n", ""));
+
+    let before = std::fs::read(dir.join("bad.json")).unwrap();
+    for command in ["check", "lint"] {
+        let (code, out, err) = cavy(&dir, &format!("{command} cv.cavy.json bad.json"), "");
+        let out = text(out);
+        assert_eq!((code, err.as_str()), (1, ""));
+        for part in [
+            "bad.json:2:36: spelling: Not in the dictionary [SpellCheck] [*]\n    Profile\n",
+            "\n    |               ^^^^^^^^\n    = change to \"received\"",
+            "bad.json:2:45: grammar: ",
+            "Found 3 problems in 1 file.\n2 can be fixed with --fix.\n",
+        ] {
+            assert!(out.contains(part), "no {part:?} in {out}");
+        }
+    }
+    assert_eq!(std::fs::read(dir.join("bad.json")).unwrap(), before);
+}
+
+#[test]
+fn fixes_spelling_and_nothing_else() {
+    let dir = mistakes("fix");
+    std::fs::write(dir.join("cavy.toml"), "[check]\nwords = [\"Zorblax\"]").unwrap();
+    let before = std::fs::read_to_string(dir.join("bad.json")).unwrap();
+    let after = before.replace("recieved teh", "received the");
+
+    let (code, out, err) = cavy(&dir, "check --fix -", &format!("\u{feff}{before}"));
+    assert_eq!((code, text(out)), (0, format!("\u{feff}{after}")));
+    assert!(err.contains("fixed standard input:2:36: \"recieved\" to \"received\""), "{err}");
+
+    let (code, out, _) = cavy(&dir, "check --fix bad.json", "");
+    assert_eq!((code, text(out).as_str()), (0, "Fixed 2 problems.\nNothing else looks wrong.\n"));
+    assert_eq!(std::fs::read_to_string(dir.join("bad.json")).unwrap(), after);
+}
+
+#[test]
+fn checks_for_other_programs() {
+    let dir = mistakes("check-json");
+    let (code, out, _) = cavy(&dir, "check bad.json --format json --ignore The", "");
+    let found: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!((code, found.as_array().unwrap().len()), (1, 2));
+    assert_eq!(found[0]["text"], "recieved");
+    assert_eq!(found[0]["suggestions"][0], "received");
+    assert_eq!((&found[0]["line"], &found[0]["fixable"]), (&2.into(), &true.into()));
+    let (code, out, _) = cavy(&dir, "check bad.json -f json -i spelling,grammar", "");
+    assert_eq!((code, text(out).as_str()), (0, "[]\n"));
+}
+
+#[test]
+fn reads_settings() {
+    let dir = mistakes("settings");
+    std::fs::create_dir_all(dir.join("own/cavy")).unwrap();
+    let write = |file: &str, text: &str| std::fs::write(dir.join(file), text).unwrap();
+    let check = |args: &str| {
+        let (code, out, err) = cavy(&dir, &format!("check bad.json -f json {args}"), "");
+        if code == 2 {
+            return vec![err];
+        }
+        let found: Vec<serde_json::Value> = serde_json::from_slice(&out).unwrap();
+        found.iter().map(|f| f["text"].as_str().unwrap().to_owned()).collect()
+    };
+    write("own/cavy/config.toml", "[check]\nwords = ['zorblax']\nenglish = 'american'");
+    assert_eq!(check(""), ["recieved", "teh"]);
+    // Lists add up.
+    write("cavy.toml", "# Ours\n[check]\nwords = ['Recieved']\nenglish = 'british'");
+    assert_eq!(check(""), ["teh"]);
+    write("cavy.toml", "[check]\nignore = ['grammar']");
+    assert_eq!(check(""), ["recieved"]);
+    assert_eq!(check("-i spelling"), [""; 0]);
+    // One given by name is used alone.
+    write("other.toml", "");
+    assert_eq!(check("-c other.toml"), ["recieved", "teh", "zorblax"]);
+
+    // The nearest choice of English wins.
+    write("us.json", r#"{"format":"cavy","version":1,"profile":"Worked in the city center."}"#);
+    let count = |args: &str| cavy(&dir, &format!("check us.json {args}"), "").0;
+    assert_eq!(count(""), 0);
+    write("cavy.toml", "[check]\nenglish = 'british'");
+    assert_eq!((count(""), count("-e american")), (1, 0));
+
+    for (text, want) in
+        [("[check]\nword = []", "word"), ("[check", "cavy.toml"), ("[check]\nenglish = 'x'", "one of british")]
+    {
+        write("cavy.toml", text);
+        let said = check("");
+        assert!(said[0].contains("cavy.toml") && said[0].contains(want), "{said:?}");
+    }
+    // Building doesn't need them.
+    assert_eq!(cavy(&dir, "build cv.cavy.json", "").0, 0);
+}
+
+#[test]
+fn explains_what_it_cannot_check() {
+    let dir = mistakes("check-errors");
+    let (code, out, err) = cavy(&dir, "check missing.json bad.json", "");
+    assert_eq!(code, 2);
+    assert!(err.contains("missing.json: couldn't read") && text(out).contains("Found 3 problems"), "{err}");
+    for (args, want) in [
+        ("- -", "only be read once"),
+        ("- --fix -f json", "can't be used"),
+        ("bad.json -i Nonsense", "no rule called Nonsense"),
+        ("bad.json -c missing.toml", "couldn't find missing.toml"),
+        ("bad.json -e klingon", "british"),
+    ] {
+        let (code, out, err) = cavy(&dir, &format!("check {args}"), "");
+        assert_eq!((code, out.len()), (2, 0), "{args}: {err}");
+        assert!(err.contains(want), "{args}: {err}");
+    }
 }
 
 #[test]

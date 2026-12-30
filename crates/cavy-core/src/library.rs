@@ -64,6 +64,11 @@ impl Content {
         either!(self, d => d.as_cv())
     }
 
+    /// The parts written in sentences.
+    pub fn passages(&self) -> Vec<crate::prose::Passage> {
+        either!(self, d => crate::prose::passages(d))
+    }
+
     pub fn to_json_pretty(&self) -> String {
         either!(self, d => d.to_json_pretty())
     }

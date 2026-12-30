@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::library::Content;
 use crate::markup::one_line;
 use crate::model::{Details, Doc, LoadError, VERSION, file_stem};
+use crate::prose::Spot;
 use crate::typst::File;
 
 pub const FORMAT: &str = "cavy-letter";
@@ -172,7 +173,7 @@ impl Letter {
 
 /// Find the next `[prompt]`, and the text on each side. Links are not prompts,
 /// nor is anything over a line long.
-fn next_prompt(text: &str) -> Option<(&str, &str, &str)> {
+pub(crate) fn next_prompt(text: &str) -> Option<(&str, &str, &str)> {
     let mut open = None;
     let mut escaped = false;
     for (i, c) in text.char_indices() {
@@ -225,6 +226,11 @@ impl Doc for Letter {
 
     fn into_content(self) -> Content {
         Content::Letter(self)
+    }
+
+    fn prose(&mut self, visit: &mut dyn FnMut(Spot, &mut String)) {
+        let spot = Spot { field: "body".into(), path: vec!["body".into()], place: "Letter".into() };
+        visit(spot, &mut self.body);
     }
 
     fn typst_files(&self, today: &str) -> Vec<File> {

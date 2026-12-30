@@ -22,6 +22,7 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
 - **Share a CV with a link.** It is stored in the link itself, not on a server.
   Anyone who has the link can read it, unless you protect it with a password.
 - **Word, if they insist.** Download an editable `.docx` with a simpler layout.
+- **Spelling and grammar.** Checked in your browser, when you ask.
 - **Take the source.** Download a zip of Typst files to edit on typst.app or
   build on your own computer.
 
@@ -34,9 +35,10 @@ git. Save one from the site with **File**, then **Save as a Cavy file**, and:
 cavy build cv.cavy.json                      # cv.pdf, beside it
 cavy build cv.cavy.json -f pdf,docx          # a Word file too
 cavy build *.cavy.json -f pdf,docx -o out/   # several, into a folder
+cavy check cv.cavy.json --fix                # correct clear spelling and grammar mistakes
 ```
 
-To install it, you need [Rust](https://rustup.rs) 1.92 or later.
+To install it, you need [Rust](https://rustup.rs) 1.97 or later.
 
 ```sh
 cargo install --locked cavy

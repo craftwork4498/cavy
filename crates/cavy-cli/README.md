@@ -18,7 +18,7 @@ there is nothing else to install, and it works offline.
 
 ## Install
 
-You need [Rust](https://rustup.rs) 1.92 or later.
+You need [Rust](https://rustup.rs) 1.97 or later.
 
 ```sh
 cargo install cavy --locked
@@ -35,6 +35,53 @@ It takes a few minutes, because it compiles Typst.
 | `zip` | A Typst project with the fonts, to edit on typst.app or build yourself |
 
 With `-o cv.docx`, the format comes from the name.
+
+## Check spelling and grammar
+
+```sh
+cavy check cv.cavy.json                   # list what looks wrong
+cavy check cv.cavy.json --fix             # correct the clear mistakes, and list the rest
+cavy check *.cavy.json --format json      # a report for other programs
+```
+
+It works like a linter for code:
+
+```text
+cv.cavy.json:24:20: spelling: Not in the dictionary [SpellCheck] [*]
+    Employment, Example Ltd, Engineer, bullet 1
+    | I recieved an award
+    |   ^^^^^^^^
+    = change to "received" or "relieved" or "receive"
+
+Found 1 problem in 1 file.
+1 can be fixed with --fix.
+```
+
+- `[*]` marks what `--fix` would change, to the first suggestion. It changes nothing else in the
+  file, but keep a copy or use version control, and read the result.
+- The exit code is 0 if nothing is wrong, 1 if something is, and 2 if a file couldn't be checked.
+- `--ignore` leaves out rules by the name in brackets, or everything of one kind: `spelling`,
+  `grammar` or `style`.
+- `--english american` expects American spelling. The default is British.
+- `cavy check --fix -` reads standard input and writes the corrected file to standard output.
+- It checks sentences, not titles, names, skills or anything hidden. It uses
+  [Harper](https://writewithharper.com), and nothing leaves your computer.
+
+### Settings
+
+Put a `cavy.toml` in the folder where you run `cavy`:
+
+```toml
+[check]
+words = ["Keycloak", "Wireshark"] # accept these, whatever their capitals
+english = "british"               # or american, australian, canadian or indian
+ignore = ["style", "RepeatedWords"]
+```
+
+For settings that you want everywhere, use the same in `~/.config/cavy/config.toml`
+(`%APPDATA%\cavy\config.toml` on Windows). It follows `$XDG_CONFIG_HOME` if that is set. The lists
+of both files add up. For `english`, the option on the command line wins, then `cavy.toml`.
+`--config FILE` uses that file alone.
 
 ## Good to know
 

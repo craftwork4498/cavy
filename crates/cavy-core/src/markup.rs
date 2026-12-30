@@ -12,7 +12,15 @@ pub enum Inline {
 }
 
 pub fn parse(text: &str) -> Vec<Inline> {
-    parse_with(text, Allowed { strong: true, emph: true, link: true })
+    parse_with(text, ALL, 0, &mut vec![])
+}
+
+/// The text as it appears, without the marks: each character, and where it is in
+/// `text`.
+pub fn plain(text: &str) -> Vec<(usize, char)> {
+    let mut at = vec![];
+    parse_with(text, ALL, 0, &mut at);
+    at.into_iter().map(|i| (i, text[i..].chars().next().expect("starts a character"))).collect()
 }
 
 /// What may still be opened here. Nothing nests inside itself, which also
@@ -24,7 +32,11 @@ struct Allowed {
     link: bool,
 }
 
-fn parse_with(text: &str, ok: Allowed) -> Vec<Inline> {
+const ALL: Allowed = Allowed { strong: true, emph: true, link: true };
+
+/// `base` is where `text` starts in the whole. Adds the place of each character that
+/// ends up as text to `at`, in order.
+fn parse_with(text: &str, ok: Allowed, base: usize, at: &mut Vec<usize>) -> Vec<Inline> {
     let mut out = Vec::new();
     let mut plain = String::new();
     let mut rest = text;
@@ -32,8 +44,10 @@ fn parse_with(text: &str, ok: Allowed) -> Vec<Inline> {
     // this, a long run of openers would take quadratic time.
     let (mut strong, mut emph) = (ok.strong, ok.emph);
     while let Some(c) = rest.chars().next() {
+        let here = base + text.len() - rest.len();
         if c == '\\' && rest[1..].starts_with(['*', '[']) {
             plain.push_str(&rest[1..2]);
+            at.push(here + 1);
             rest = &rest[2..];
             continue;
         }
@@ -42,7 +56,7 @@ fn parse_with(text: &str, ok: Allowed) -> Vec<Inline> {
             if strong {
                 match closing(&rest[2..], "**") {
                     Some(end) => {
-                        let inner = parse_with(&rest[2..2 + end], Allowed { strong: false, ..ok });
+                        let inner = parse_with(&rest[2..2 + end], Allowed { strong: false, ..ok }, here + 2, at);
                         found = Some((Inline::Strong(inner), end + 4));
                     }
                     None => strong = false,
@@ -50,20 +64,21 @@ fn parse_with(text: &str, ok: Allowed) -> Vec<Inline> {
             }
             if found.is_none() {
                 plain.push_str("**");
+                at.extend([here, here + 1]);
                 rest = &rest[2..];
                 continue;
             }
         } else if c == '*' && emph {
             match closing(&rest[1..], "*") {
                 Some(end) => {
-                    let inner = parse_with(&rest[1..1 + end], Allowed { emph: false, ..ok });
+                    let inner = parse_with(&rest[1..1 + end], Allowed { emph: false, ..ok }, here + 1, at);
                     found = Some((Inline::Emph(inner), end + 2));
                 }
                 None => emph = false,
             }
         } else if c == '[' && ok.link {
             found = link(rest).map(|(label, url, len)| {
-                (Inline::Link(url.into(), parse_with(label, Allowed { link: false, ..ok })), len)
+                (Inline::Link(url.into(), parse_with(label, Allowed { link: false, ..ok }, here + 1, at)), len)
             });
         }
         match found {
@@ -76,6 +91,7 @@ fn parse_with(text: &str, ok: Allowed) -> Vec<Inline> {
             }
             None => {
                 plain.push(c);
+                at.push(here);
                 rest = &rest[c.len_utf8()..];
             }
         }
@@ -93,6 +109,15 @@ fn link(s: &str) -> Option<(&str, &str, usize)> {
     const MAX: usize = 2000;
     let within = |from: usize| &s.as_bytes()[from..s.len().min(from + MAX)];
     let mid = within(0).windows(2).position(|w| w == b"](").filter(|&mid| mid > 1)?;
+    // Two pairs of brackets, of which only the second may be a link: `[a], [b](url)`.
+    let mut depth = 0;
+    let crosses = |b: &u8| {
+        depth += i32::from(*b == b'[') - i32::from(*b == b']');
+        depth < 0
+    };
+    if s.as_bytes()[1..mid].iter().any(crosses) {
+        return None;
+    }
     let start = mid + 2;
     let end = start + within(start).iter().position(|b| matches!(b, b')' | b' ' | b'\n'))?;
     let url = &s[start..end];
@@ -254,6 +279,8 @@ mod tests {
             ("*x*.y", "_x_.y"),
             ("a*x*.y", "a#emph[x];.y"),
             ("[site](https://example.com/a_b)(x)", "#link(\"https://example.com/a_b\")[site];(x)"),
+            ("[a], [b](https://c.d)", "\\[a\\], #link(\"https://c.d\")[b]"),
+            ("[see [1]](https://c.d)", "#link(\"https://c.d\")[see \\[1\\]]"),
             ("line one\n  line two", "line one line two"),
         ] {
             assert_eq!(to_typst(input), typst, "{input}");
@@ -276,6 +303,15 @@ mod tests {
         ] {
             assert_eq!(to_typst(input), typst, "{input}");
         }
+    }
+
+    #[test]
+    fn plain_text() {
+        let text = "é **a *b* c** [d **e**](https://f.g) \\*h **i";
+        let plain = plain(text);
+        assert_eq!(plain.iter().map(|(_, c)| c).collect::<String>(), "é a b c d e *h **i");
+        assert!(plain.iter().all(|(i, c)| text[*i..].starts_with(*c)));
+        assert!(plain.is_sorted_by(|a, b| a.0 < b.0));
     }
 
     #[test]

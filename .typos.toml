@@ -1,6 +1,14 @@
 [default.extend-words]
 # Typst names.
 typ = "typ"
+# Planted for the spelling checker to find.
+enviroment = "enviroment"
+pyhton = "pyhton"
+recieved = "recieved"
+teh = "teh"
+writting = "writting"
+# Before an escaped é.
+caf = "caf"
 
 [files]
 extend-exclude = [

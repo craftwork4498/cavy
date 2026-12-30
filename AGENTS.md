@@ -20,13 +20,14 @@ It shows the latest release, not `main`. Version 1 of the file and link formats 
 
 | Path | What |
 |------|------|
-| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), share codec, zip. No browser code |
+| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), spelling and grammar (`prose.rs`, `spell.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
-| `crates/cavy-cli` | The `cavy` command, which is also its crate's name. Its README is what crates.io shows |
-| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `follow.rs` links the form and the preview |
+| `crates/cavy-speller` | The spelling checker as plain wasm, also called by `worker.js`, and only when asked for |
+| `crates/cavy-cli` | The `cavy` command, which is also its crate's name. `config.rs` reads `cavy.toml`. Its README is what crates.io shows |
+| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `spelling.rs` the spelling dialog; `follow.rs` links the form and the preview |
 | `crates/cavy-core/template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
-| `scripts/post-build.sh` | Run by trunk: builds the engine and adds `/share/` |
+| `scripts/post-build.sh` | Run by trunk: builds the engine and the spelling checker, and adds `/share/` |
 | `licences/` | Licences that libraries leave out, and what to do when the check fails. `scripts/licences.mjs` writes the full list |
 | `e2e/` | Browser tests with Playwright |
 
@@ -81,8 +82,9 @@ image, as CI does.
 CI (`.github/workflows/ci.yml`) runs all of these on `main` and pull requests, but
 deploys nothing. The site goes live with a release (`docs/releasing.md`), from the same
 workflow that tests it (`site.yml`). CI skips the site if only the docs, the command's code
-or the release workflows changed. It keeps the built Typst engine between runs, so if the
-engine starts to depend on something new, add that to the cache key.
+or the release workflows changed. It keeps the built Typst engine and
+spelling checker between runs, so if either starts to depend on something new, add that to
+its cache key.
 Add new checks as mise tasks or hooks, so they run the same way locally.
 
 ## Things that are easy to get wrong
@@ -111,8 +113,9 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
   files, so nothing fails if it is left out.
 - **Published crates can only use files inside their own folder.** That is why `template/` is
   in `cavy-core`. `mise run release:check` finds mistakes. See `docs/releasing.md`.
-- **The fonts are behind the `fonts` feature of `cavy-core`.** Never turn it on for
-  `cavy-web`, which downloads them separately.
+- **The fonts and the spelling checker are behind the `fonts` and `spell` features of
+  `cavy-core`.** Never turn them on for `cavy-web`, which downloads both separately.
+- **A new field with sentences in it needs adding to `prose.rs`**, or it is never checked.
 - **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and
   `crates/cavy-core/template/mise.toml` together.
 - **Anything parsing user text must be linear.** A share link can contain up to
