@@ -59,6 +59,8 @@ async function init({ engine: url, size, fonts: urls }) {
     return r;
   };
   const loadFonts = Promise.all(urls.map(async (u) => new Uint8Array(await (await get(u)).arrayBuffer())));
+  // A failure is dealt with where this is awaited. Until then, don't call it unhandled.
+  loadFonts.catch(() => {});
   const response = await get(url);
   let received = 0;
   let reported = 0;
