@@ -77,7 +77,8 @@ template.
 - [x] Cover letters
 - [x] Click the page to go to its field, and mark the field in use on the page
 - [x] Word export
-- [ ] Open the Word export by hand in Word, Google Docs and Pages
+- [x] Open the Word export by hand in Word, Google Docs and LibreOffice
+- [ ] Open the Word export by hand in Apple Pages
 - [x] Copy jobs, items and sections from another CV
 - [x] Collapse or expand every section at once
 - [x] Linked items: change a job in one CV and it changes in the others (see the design)

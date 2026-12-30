@@ -295,7 +295,7 @@ file. `docx.rs` in `cavy-core` writes it from the same data, without Typst.
   hold are dropped, and links are percent-encoded.
 - There is no Word import. Cavy files are for coming back.
 - It adds about 10 KB, compressed, to the first download.
-- Checked against Word's published schema and in LibreOffice. Not yet in Word itself.
+- Checked against Word's published schema, and by hand in Word, Google Docs and LibreOffice.
 
 **JSON.** Downloads a file named after the document, such as
 `Engineer-CV.cavy.json`. Import, by file picker or drag and drop, always adds a
