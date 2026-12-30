@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use cavy_core::prose::{self, Edit, Passage};
 use cavy_core::{Body, Cv, Doc, Letter, project};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -18,6 +19,7 @@ use crate::form::form;
 use crate::letter::letter_form;
 use crate::library;
 use crate::preview::{pdf_button, preview};
+use crate::spelling::{Ignored, spelling_dialog};
 use crate::store::{Store, Target};
 
 /// What differs between editing a CV and a letter.
@@ -112,6 +114,16 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
     engine.reset();
     let store = Store::new(Target::Document(id.clone()), title, doc);
     let sharing = RwSignal::new(false);
+    let checking = RwSignal::new(false);
+    let ignored = Ignored::default();
+    let passages = Callback::new(move |()| store.doc.with_untracked(prose::passages));
+    let fix = Callback::new(move |fixes: Vec<(Passage, Edit)>| {
+        store.change(None, |doc| {
+            for (passage, edit) in &fixes {
+                prose::fix(doc, &passage.spot.field, &passage.text, edit);
+            }
+        });
+    });
     let unfinished = RwSignal::new(None);
     let export = move |format| store.doc.with_untracked(|doc| export(engine, doc, format));
     let show_preview = RwSignal::new(false);
@@ -191,7 +203,7 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
     });
 
     view! {
-        {toolbar(app, store, id, sharing, unfinished)}
+        {toolbar(app, store, id, sharing, checking, unfinished)}
         {move || (!store.saved.get()).then(|| view! {
             <p class="problem" role="alert">"This browser isn't saving your work. Use File, then Save as a Cavy file, before you leave."</p>
         })}
@@ -215,6 +227,7 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
             <div class="preview" role="region" aria-label="Preview" tabindex="0">{preview(engine, Some(Follow { at, go }))}</div>
         </main>
         {move || sharing.get().then(|| D::share(store, sharing))}
+        {move || checking.get().then(|| spelling_dialog(passages, fix, checking, ignored, go))}
         {move || {
             unfinished.get().map(|Unfinished { left, format }| modal("Your letter isn't finished", move || unfinished.set(None), view! {
                 <p>"These prompts would appear in the letter as they are:"</p>
@@ -259,6 +272,7 @@ fn toolbar<D: Editable>(
     store: Store<D>,
     id: String,
     sharing: RwSignal<bool>,
+    checking: RwSignal<bool>,
     unfinished: RwSignal<Option<Unfinished>>,
 ) -> impl IntoView {
     let save_file =
@@ -309,6 +323,7 @@ fn toolbar<D: Editable>(
                 <summary class="button subtle">"File"</summary>
                 <div class="menu-items">
                     {D::menu(app, store)}
+                    {item("Check spelling and grammar", Box::new(move || checking.set(true)))}
                     {item("Duplicate", Box::new(move || app.open_new(duplicate(&id))))}
                     <button type="button" title="For editing. The layout is simpler than the PDF."
                         on:click=move |_| { close_menus(None); try_export(Format::Word); }>"Download for Word (.docx)"</button>

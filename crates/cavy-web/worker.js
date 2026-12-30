@@ -1,13 +1,16 @@
-// Runs the Typst engine (crates/cavy-worker) away from the page, so typing never
-// waits for a render. Every request gets exactly one reply.
+// Runs a wasm module away from the page, so typing never waits for it: the Typst engine
+// (crates/cavy-worker), or the spelling checker (crates/cavy-speller) in a worker of its
+// own. Every request gets exactly one reply.
 //
 // In:  {type: "init", engine, size, fonts}, then {type: "svg" | "pdf", files}
-// Out: {type: "progress", value}, {type: "ready"},
-//      {type: "svg", pages, marks}, {type: "pdf", bytes}, {type: "error", of, message}
+//      or {type: "init", engine, size, english}, then {type: "check", files}
+// Out: {type: "progress", value}, {type: "ready"}, {type: "svg", pages, marks},
+//      {type: "pdf", bytes}, {type: "check", found}, {type: "error", of, message}
 
 let engine; // The exports of a running instance.
 let module;
 let fonts;
+let english;
 let started;
 
 self.onmessage = async ({ data }) => {
@@ -27,8 +30,11 @@ self.onmessage = async ({ data }) => {
     return; // Already reported.
   }
   try {
-    const bytes = run(data.type === "pdf" ? "render_pdf" : "render_svg", data.files);
-    if (data.type === "pdf") {
+    const calls = { svg: "render_svg", pdf: "render_pdf", check: "check" };
+    const bytes = run(calls[data.type], data.files);
+    if (data.type === "check") {
+      postMessage({ type: "check", found: new TextDecoder().decode(bytes) });
+    } else if (data.type === "pdf") {
       postMessage({ type: "pdf", bytes }, [bytes.buffer]);
     } else {
       postMessage({ type: "svg", ...JSON.parse(new TextDecoder().decode(bytes)) });
@@ -52,7 +58,8 @@ async function load(data) {
   return init(data);
 }
 
-async function init({ engine: url, size, fonts: urls }) {
+async function init({ engine: url, size, fonts: urls = [], english: kind }) {
+  english = kind;
   const get = async (u) => {
     const r = await fetch(u);
     if (!r.ok) throw new Error(`${r.status} for ${u}`);
@@ -86,7 +93,18 @@ async function init({ engine: url, size, fonts: urls }) {
 }
 
 async function start() {
-  engine = (await WebAssembly.instantiate(module, {})).exports;
+  // Libraries in the checker mention parts of the browser that they never use.
+  const imports = {};
+  for (const { module: from, name } of WebAssembly.Module.imports(module)) {
+    (imports[from] ??= {})[name] = () => {
+      throw new Error(`${name} is missing`);
+    };
+  }
+  engine = (await WebAssembly.instantiate(module, imports)).exports;
+  if (english) {
+    write(new TextEncoder().encode(english));
+    engine.start();
+  }
   for (const font of fonts) {
     write(font);
     engine.add_font();

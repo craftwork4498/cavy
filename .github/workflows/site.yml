@@ -39,23 +39,33 @@ jobs:
         if: inputs.cache
       # The Typst engine takes the longest to build and rarely changes. The key must
       # name everything it is made from. It doesn't use cavy-core.
+      # The spelling checker is made from cavy-core, so it changes more often.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: speller
+        if: inputs.cache
+        with:
+          path: target/speller.wasm
+          key: speller-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'mise.toml', 'crates/cavy-speller/**', 'crates/cavy-core/Cargo.toml', 'crates/cavy-core/src/**', 'scripts/post-build.sh') }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: engine
         if: inputs.cache
         with:
           path: target/engine.wasm
           key: engine-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'mise.toml', 'crates/cavy-worker/**', 'crates/cavy-render/Cargo.toml', 'crates/cavy-render/src/**', 'scripts/post-build.sh') }}
-      # When it does change, at least its libraries are already built. It has its own
+      # When either does change, at least its libraries are already built. They have their own
       # target directory (scripts/post-build.sh).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: inputs.cache && steps.engine.outputs.cache-hit != 'true'
+        if: inputs.cache && (steps.engine.outputs.cache-hit != 'true' || steps.speller.outputs.cache-hit != 'true')
         with:
           key: engine
-          workspaces: ". -> target/engine"
+          workspaces: |
+            . -> target/engine
+            . -> target/speller
       - run: mise run lint:wasm
       - run: mise run build
         env:
           CAVY_ENGINE: ${{ github.workspace }}/target/engine.wasm
+          CAVY_SPELLER: ${{ github.workspace }}/target/speller.wasm
       # The tests use the container for this version, which has its browsers.
       - id: playwright
         run: echo "version=$(jq -r .dependencies.playwright e2e/package.json)" >> "$GITHUB_OUTPUT"

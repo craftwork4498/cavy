@@ -63,28 +63,11 @@ impl Engine {
     }
 
     fn launch(self) -> Option<()> {
-        let meta: HtmlMetaElement = document().query_selector("meta[name=cavy-engine]").ok()??.dyn_into().ok()?;
-        let content = meta.content();
-        let (file, size) = content.split_once(' ')?;
-        let base = document().base_uri().ok()??;
-        let url = |path: &str| Some(Url::new_with_base(path, &base).ok()?.href());
-
-        // The engine's name in the address also refreshes an old cached script.
-        let worker = Worker::new(&url(&format!("worker.js?{file}"))?).ok()?;
-        let on_message = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| self.receive(&e.data()));
-        worker.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
-        on_message.forget();
-
         let fonts = js_sys::Array::new();
         for font in FONTS {
             fonts.push(&url(&format!("fonts/{font}"))?.into());
         }
-        let size: f64 = size.parse().ok()?;
-        post(
-            &worker,
-            &[("type", "init".into()), ("engine", url(file)?.into()), ("size", size.into()), ("fonts", fonts.into())],
-        );
-        self.worker.set_value(Some(worker));
+        self.worker.set_value(Some(launch("engine", ("fonts", fonts.into()), move |data| self.receive(&data))?));
         Some(())
     }
 
@@ -196,6 +179,27 @@ impl Engine {
     }
 }
 
+fn url(path: &str) -> Option<String> {
+    Some(Url::new_with_base(path, &document().base_uri().ok()??).ok()?.href())
+}
+
+/// Start `worker.js` with one of the wasm modules that `post-build.sh` adds, and what
+/// that one needs.
+pub fn launch(module: &str, needs: (&str, JsValue), receive: impl Fn(JsValue) + 'static) -> Option<Worker> {
+    let meta = document().query_selector(&format!("meta[name=cavy-{module}]")).ok()??;
+    let content = meta.dyn_into::<HtmlMetaElement>().ok()?.content();
+    let (file, size) = content.split_once(' ')?;
+    let size: f64 = size.parse().ok()?;
+
+    // The module's name in the address also refreshes an old cached script.
+    let worker = Worker::new(&url(&format!("worker.js?{file}"))?).ok()?;
+    let on_message = Closure::<dyn Fn(MessageEvent)>::new(move |e: MessageEvent| receive(e.data()));
+    worker.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
+    on_message.forget();
+    post(&worker, &[("type", "init".into()), ("engine", url(file)?.into()), ("size", size.into()), needs]);
+    Some(worker)
+}
+
 fn read_marks(json: &str) -> Vec<Mark> {
     type Raw = (usize, String, usize, usize, [f64; 4]);
     let marks: Vec<Raw> = serde_json::from_str(json).unwrap_or_default();
@@ -203,7 +207,7 @@ fn read_marks(json: &str) -> Vec<Mark> {
     marks.into_iter().map(|(page, path, start, end, a)| Mark { page, path, start, end, area: area(a) }).collect()
 }
 
-fn post(worker: &Worker, fields: &[(&str, JsValue)]) {
+pub fn post(worker: &Worker, fields: &[(&str, JsValue)]) {
     let message = js_sys::Object::new();
     for (key, value) in fields {
         let _ = js_sys::Reflect::set(&message, &(*key).into(), value);

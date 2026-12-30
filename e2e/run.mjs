@@ -948,6 +948,79 @@ const tests = {
     await focused(() => document.activeElement.textContent === "Privacy");
   },
 
+  async "checks spelling and grammar"() {
+    const page = await open();
+    const asked = [];
+    page.on("request", (r) => asked.push(r.url()));
+    await choose(page, "Start from the example");
+    await rendered(page);
+    assert.ok(!asked.some((u) => u.includes("speller")), "the checker was fetched before it was needed");
+    const profile = page.getByLabel("Profile", { exact: true });
+    const dialog = page.locator("dialog[open]");
+    const status = (text) => dialog.getByRole("status").filter({ hasText: text }).waitFor();
+    const check = () => file(page, "Check spelling and grammar");
+    const done = () => page.locator("#spelling-close").click();
+
+    // The example has no mistakes, and nobody should see made-up ones in it.
+    await check();
+    await status("Nothing looks wrong");
+    await done();
+
+    await profile.fill("I 😀 **recieved** teh award.\nI use zorblax, and could of done more in the enviroment.");
+    await page.locator("#s0-e0-r0-b0").fill("Responsible for the the release.");
+    await check();
+    await status("6 things to look at");
+    await page.screenshot({ path: join(shots, "spelling.png") });
+    assert.deepEqual(await dialog.locator("mark").allTextContents(), ["recieved", "teh", "zorblax", "could of", "enviroment", "the the"]);
+
+    // One at a time, moving on to the next.
+    await dialog.getByRole("button", { name: "Change “recieved” to “received”" }).press("Enter");
+    await status("5 things to look at");
+    await page.waitForFunction(() => document.activeElement.closest("#problem-0"));
+    // The rest of the clear ones together, which undo as one.
+    await dialog.getByRole("button", { name: "Fix the 3 clear mistakes" }).click();
+    await status("2 things to look at");
+    const fixed = "I 😀 **received** the award.\nI use zorblax, and could have done more in the enviroment.";
+    assert.equal((await saved(page)).profile, fixed);
+    assert.equal((await saved(page)).sections[0].employers[0].roles[0].bullets[0], "Responsible for the release.");
+
+    // Going to one selects it.
+    await dialog.locator("#problem-1").getByRole("button", { name: "Profile" }).click();
+    await page.waitForFunction(() => {
+      const e = document.activeElement;
+      return e.id === "profile" && e.value.slice(e.selectionStart, e.selectionEnd) === "enviroment";
+    });
+    await page.getByRole("button", { name: "Undo" }).click();
+    assert.match(await profile.inputValue(), /received\*\* teh award/);
+    await page.getByRole("button", { name: "Redo" }).click();
+    assert.equal(await profile.inputValue(), fixed);
+
+    // What is ignored stays so, and the dictionary is for every document.
+    await check();
+    await status("2 things to look at");
+    await dialog.getByRole("button", { name: "Ignore “enviroment”" }).click();
+    await status("1 thing to look at");
+    await dialog.getByRole("button", { name: "Add to dictionary: “zorblax”" }).click();
+    await status("Nothing looks wrong");
+    await done();
+    await file(page, "Write a cover letter");
+    await page.locator("#body").fill("I built Zorblax and zorblax at [company], in the city center.");
+    await check();
+    await status("1 thing to look at");
+    // Another kind of English has its own spellings.
+    await dialog.getByLabel("English").selectOption("american");
+    await status("Nothing looks wrong");
+    await dialog.getByText("Your dictionary (1)").click();
+    await dialog.getByRole("button", { name: "Remove “zorblax” from your dictionary" }).click();
+    await status("1 thing to look at");
+    const found = await audit(page, "spelling dialog");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: join(shots, "spelling-phone.png") });
+    assert.deepEqual(found, []);
+    // The text goes nowhere.
+    assert.ok(asked.every((u) => !/zorblax|award/i.test(u)));
+  },
+
   async "shows the licences of what it includes"() {
     const page = await open();
     await page.getByRole("link", { name: "Open source licences" }).click();

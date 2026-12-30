@@ -14,9 +14,10 @@ watch = [
   "../cavy-core",
   "../cavy-render",
   "../cavy-worker",
+  "../cavy-speller",
 ]
 
-# Builds the Typst engine and the /share/ page.
+# Builds the Typst engine, the spelling checker and the /share/ page.
 [[hooks]]
 stage = "post_build"
 command = "bash"

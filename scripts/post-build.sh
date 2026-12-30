@@ -1,30 +1,37 @@
 #!/usr/bin/env bash
 # Run by trunk after each build, from crates/cavy-web. Adds to the site:
 #   engine-<hash>.wasm  the Typst compiler, loaded by worker.js
+#   speller-<hash>.wasm the spelling checker, loaded by worker.js when asked for
 #   share/index.html    the same app, for share links on a static host
 #   licences.html       the licences of what we include
 set -euo pipefail
 out=${TRUNK_STAGING_DIR:?run by trunk}
 
+# Build a wasm module, unless the file in $3 is there, and add it to the site.
+#   add <name> <crate> <kept file, or nothing>
 # Always optimised: an unoptimised Typst is too slow and large to use, and
 # cargo only rebuilds it when it changes.
-# Its own target directory avoids waiting for other cargo commands.
-# CI sets CAVY_ENGINE to a file kept between runs, used if it is there.
-engine=${CAVY_ENGINE:-}
-if [[ ! -s $engine ]]; then
-	target=../../target/engine
-	cargo build --quiet -p cavy-worker --profile wasm-release --target wasm32-unknown-unknown --target-dir "$target"
-	built=$target/wasm32-unknown-unknown/wasm-release/cavy_worker.wasm
-	if [[ -n $engine ]]; then cp "$built" "$engine"; else engine=$built; fi
-fi
+# Their own target directories avoid waiting for other cargo commands, and building
+# everything again when the flags differ.
+add() {
+	local name=$1 crate=$2 file=$3 target=../../target/$1 built hash
+	if [[ ! -s $file ]]; then
+		cargo build --quiet -p "$crate" --profile wasm-release --target wasm32-unknown-unknown --target-dir "$target"
+		built=$target/wasm32-unknown-unknown/wasm-release/${crate//-/_}.wasm
+		if [[ -n $file ]]; then cp "$built" "$file"; else file=$built; fi
+	fi
+	hash=$(sha256sum "$file" | cut -c1-16)
+	cp "$file" "$out/$name-$hash.wasm"
+	# The page needs the name, and the size to show progress: browsers don't
+	# reveal the unpacked size of a compressed download.
+	sed -i "s|name=\"cavy-$name\" content=\"[^\"]*\"|name=\"cavy-$name\" content=\"$name-$hash.wasm $(stat -c %s "$file")\"|" "$out/index.html"
+	grep -q "$name-$hash.wasm" "$out/index.html"
+}
 
-hash=$(sha256sum "$engine" | cut -c1-16)
-cp "$engine" "$out/engine-$hash.wasm"
-
-# The page needs the name, and the size to show progress: browsers don't
-# reveal the unpacked size of a compressed download.
-sed -i "s|name=\"cavy-engine\" content=\"[^\"]*\"|name=\"cavy-engine\" content=\"engine-$hash.wasm $(stat -c %s "$engine")\"|" "$out/index.html"
-grep -q "engine-$hash.wasm" "$out/index.html"
+# CI sets these to files that it keeps between runs.
+add engine cavy-worker "${CAVY_ENGINE:-}"
+# The flag is explained in crates/cavy-speller/src/lib.rs.
+RUSTFLAGS='--cfg getrandom_backend="custom"' add speller cavy-speller "${CAVY_SPELLER:-}"
 
 # Allow only our own files, and only the one inline script that trunk adds. A
 # meta tag because GitHub Pages can't send headers. Not while developing, as

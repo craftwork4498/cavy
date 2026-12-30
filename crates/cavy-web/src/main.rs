@@ -13,6 +13,7 @@ mod form;
 mod letter;
 mod library;
 mod preview;
+mod spelling;
 mod store;
 mod viewer;
 

@@ -289,3 +289,15 @@ body:has(> .viewer) > header { flex-wrap: wrap; }
   .bullets textarea { flex: 1 1 calc(100% - 24px); }
   .editing .brand span { display: none; }
 }
+
+/* Spelling and grammar */
+.problems > li { padding: 12px 0; border-top: 1px solid var(--border); }
+.problems > li > * + * { margin-top: 6px; }
+.problems .row { flex-wrap: wrap; gap: 6px; }
+.quote { overflow-wrap: anywhere; }
+.quote mark { background: none; color: inherit; font-weight: 600; text-decoration: underline wavy var(--error); text-underline-offset: 3px; }
+.problems .link { text-align: left; }
+.words summary { cursor: pointer; }
+.words ul { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+.finish { align-items: flex-end; }
+.english { margin-right: auto; }
