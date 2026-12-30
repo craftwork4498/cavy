@@ -36,11 +36,11 @@ cavy build cv.cavy.json -f pdf,docx          # a Word file too
 cavy build *.cavy.json -f pdf,docx -o out/   # several, into a folder
 ```
 
-To install it, you need [Rust](https://rustup.rs) 1.92 or later. It isn't on crates.io yet, so
-install it from here:
+To install it, you need [Rust](https://rustup.rs) 1.92 or later.
 
 ```sh
-cargo install --git https://github.com/craftwork4498/cavy cavy --locked
+cargo install --locked cavy
+cargo binstall cavy  # or if you use cargo-binstall
 ```
 
 It takes a few minutes, because it compiles Typst. The
