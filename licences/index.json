@@ -1,0 +1,61 @@
+{
+  "crates": {
+    "convert_case_extras": "MIT",
+    "erased": "MIT",
+    "roman-numerals-rs": "roman-numerals.txt",
+    "rstml": "rstml.txt"
+  },
+  "repositories": {
+    "https://github.com/leptos-rs/leptos": "leptos.txt"
+  },
+  "extras": [
+    {
+      "title": "Noto Sans",
+      "about": "The font in every document. SIL Open Font License 1.1.",
+      "file": "../crates/cavy-core/template/fonts/OFL.txt"
+    },
+    {
+      "title": "Typst",
+      "crate": "typst",
+      "version": "0.15.1",
+      "about": "Code that Typst adapted from other projects.",
+      "file": "typst.txt"
+    },
+    {
+      "title": "Citation styles and translations",
+      "crate": "hayagriva",
+      "version": "0.10.1",
+      "about": "From the Citation Style Language project, https://citationstyles.org/, by its contributors. Creative Commons Attribution-ShareAlike 3.0, https://creativecommons.org/licenses/by-sa/3.0/. They are in the compact form made by the hayagriva library, and otherwise unchanged. The authors of each style are named inside it. The originals are at https://github.com/citation-style-language/styles and https://github.com/citation-style-language/locales."
+    },
+    {
+      "title": "Hyphenation patterns",
+      "crate": "hypher",
+      "version": "0.1.8",
+      "about": "In the compact form made by the hypher library. The originals are at the addresses below, and at https://github.com/typst/hypher/tree/v0.1.8/patterns.",
+      "file": "hypher.txt"
+    },
+    {
+      "title": "Code highlighting",
+      "crate": "two-face",
+      "version": "0.4.5",
+      "about": "Syntax definitions collected by the bat and two-face projects.",
+      "file": "two-face.md"
+    },
+    {
+      "title": "Character maps for PDF files",
+      "crate": "hayro-cmap",
+      "version": "0.1.2",
+      "about": "From Adobe.",
+      "file": "hayro-cmap.txt"
+    },
+    {
+      "title": "The Rust standard library",
+      "file": "rust.txt"
+    },
+    {
+      "title": "musl",
+      "about": "The C library inside the ready-made Linux programs.",
+      "file": "musl.txt"
+    }
+  ]
+}

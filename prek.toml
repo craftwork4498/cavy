@@ -6,7 +6,7 @@ default_install_hook_types = ["pre-commit", "pre-push"]
 default_stages = ["pre-commit"]
 
 # Third-party files stay exactly as published.
-exclude = "^crates/cavy-core/template/fonts/"
+exclude = "^(crates/cavy-core/template/fonts/|crates/cavy-cli/THIRD-PARTY-LICENSES\\.txt$|licences/([^R].*\\.md|.*\\.txt)$)"
 
 # --- Built-in hygiene hooks -------------------------------------------------
 [[repos]]
@@ -75,6 +75,14 @@ name = "cargo clippy"
 language = "system"
 entry = "mise run lint"
 types_or = ["rust", "toml"]
+pass_filenames = false
+
+[[repos.hooks]]
+id = "licences"
+name = "licences"
+language = "system"
+entry = "mise run licences:check"
+files = "^(.*Cargo\\.(toml|lock)|LICENSE|licences/.*|scripts/licences\\.mjs)$"
 pass_filenames = false
 
 # Slower checks run on push.

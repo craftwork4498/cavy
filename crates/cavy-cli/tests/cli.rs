@@ -139,3 +139,15 @@ fn refuses_what_would_lose_or_confuse() {
     assert_eq!(code, 1);
     assert!(err.contains("already written"), "{err}");
 }
+
+#[test]
+fn shows_licences() {
+    for command in ["licenses", "licences"] {
+        let (code, out, err) = cavy(Path::new("."), command, "");
+        assert_eq!((code, err.as_str()), (0, ""));
+        let text = String::from_utf8(out).unwrap();
+        for part in ["craftwork4498", "SIL OPEN FONT LICENSE", "citationstyles.org", "Apache License", "typst 0."] {
+            assert!(text.contains(part), "{part} is missing");
+        }
+    }
+}

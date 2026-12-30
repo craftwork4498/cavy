@@ -88,6 +88,7 @@ template.
 - [x] Faster CI: reuse the engine, test the browsers side by side in Playwright's container
 - [x] A `cavy` command that builds PDF and Word files from Cavy files
 - [x] `mise run tag` to release it, with ready-made programs for Linux, macOS and Windows
+- [x] Show the licences of everything we include, and check new ones
 - [ ] First release: publish by hand and set up trusted publishing (see `releasing.md`), then
       update the install instructions in the README
 - [x] Measure what Harper would cost (see the design)

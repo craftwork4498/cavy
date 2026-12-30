@@ -948,6 +948,28 @@ const tests = {
     await focused(() => document.activeElement.textContent === "Privacy");
   },
 
+  async "shows the licences of what it includes"() {
+    const page = await open();
+    await page.getByRole("link", { name: "Open source licences" }).click();
+    await page.getByRole("heading", { name: "Open source licences" }).waitFor();
+    const text = await page.locator("pre").textContent();
+    for (const part of ["Noto Sans", "https://citationstyles.org/", "leptos 0.", "typst 0.", "<dave@rutrum.net>"]) assert.ok(text.includes(part), part);
+    await page.screenshot({ path: join(shots, "licences.png") });
+    await page.setViewportSize({ width: 320, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "the page scrolls sideways");
+    await page.screenshot({ path: join(shots, "licences-phone.png") });
+
+    // From the editor it opens beside the document.
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.getByRole("link", { name: "Back to Cavy" }).click();
+    await choose(page, "Start from the example");
+    await page.locator("summary", { hasText: "File" }).click();
+    await page.screenshot({ path: join(shots, "file-menu.png") });
+    const [tab] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Open source licences" }).click()]);
+    await tab.getByRole("heading", { name: "Open source licences" }).waitFor();
+    await page.locator("main.editor").waitFor();
+  },
+
   async "meets accessibility rules"() {
     const page = await open();
     const found = await audit(page, "first visit");

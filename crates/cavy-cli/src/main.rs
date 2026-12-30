@@ -25,6 +25,9 @@ enum Command {
   cavy build cv.cavy.json -o cv.docx           a Word file
   cavy build *.cavy.json -f pdf,docx -o out/   several, into a folder")]
     Build(Build),
+    /// Show the open source licences of what this program includes
+    #[command(visible_alias = "licences")]
+    Licenses,
 }
 
 #[derive(Args)]
@@ -80,14 +83,28 @@ enum Output {
 }
 
 fn main() -> ExitCode {
-    let Command::Build(build) = Cli::parse().command;
-    match run(build) {
+    let result = match Cli::parse().command {
+        Command::Build(build) => run(build),
+        Command::Licenses => licenses(),
+    };
+    match result {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::from(2)
         }
+    }
+}
+
+/// Written by `mise run licences`.
+const LICENSES: &str = include_str!("../THIRD-PARTY-LICENSES.txt");
+
+fn licenses() -> Result<bool, String> {
+    match std::io::stdout().write_all(LICENSES.as_bytes()) {
+        // The reader has seen enough, as with `cavy licenses | head`.
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(true),
+        written => written.map(|()| true).map_err(|e| format!("couldn't write to standard output: {e}")),
     }
 }
 

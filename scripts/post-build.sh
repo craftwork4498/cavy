@@ -2,6 +2,7 @@
 # Run by trunk after each build, from crates/cavy-web. Adds to the site:
 #   engine-<hash>.wasm  the Typst compiler, loaded by worker.js
 #   share/index.html    the same app, for share links on a static host
+#   licences.html       the licences of what we include
 set -euo pipefail
 out=${TRUNK_STAGING_DIR:?run by trunk}
 
@@ -43,3 +44,32 @@ fi
 mkdir -p "$out/share"
 sed 's|<head>|<head><base href="../" />|' "$out/index.html" > "$out/share/index.html"
 grep -q '<base href="../" />' "$out/share/index.html"
+
+# A page rather than the text file, which phones would show in tiny letters.
+{
+	cat <<-'HTML'
+		<!doctype html>
+		<html lang="en-GB">
+		<head>
+		<meta charset="utf-8" />
+		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Open source licences: Cavy</title>
+		<link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+		<style>
+		main { max-width: 90ch; margin: 0 auto; padding: 16px; font: 16px/1.5 system-ui, sans-serif; }
+		pre { font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+		</style>
+		</head>
+		<body>
+		<main>
+		<p><a href="./">Back to Cavy</a></p>
+		<h1>Open source licences</h1>
+		<pre>
+	HTML
+	# Without the title, which is above.
+	sed -e '1,/^OPEN SOURCE/d' -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' ../cavy-cli/THIRD-PARTY-LICENSES.txt | sed '1,2d'
+	printf '</pre>\n</main>\n</body>\n</html>\n'
+} > "$out/licences.html"
+grep -q 'Noto Sans' "$out/licences.html"

@@ -27,6 +27,7 @@ It is not a release, but version 1 of the file and link formats is frozen.
 | `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `follow.rs` links the form and the preview |
 | `crates/cavy-core/template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
 | `scripts/post-build.sh` | Run by trunk: builds the engine and adds `/share/` |
+| `licences/` | Licences that libraries leave out, and what to do when the check fails. `scripts/licences.mjs` writes the full list |
 | `e2e/` | Browser tests with Playwright |
 
 ## Rules that must hold
@@ -62,6 +63,7 @@ mise run build     # build the site into dist/
 mise run e2e:setup # install the test browsers, once
 mise run e2e       # tests of dist/ in Firefox and Chromium, so build first
 mise run check     # every git hook on all files
+mise run licences  # update the licences file, after changing Cargo.lock
 mise run lint:msrv # check the command with the oldest Rust it supports
 mise run release:check # package the crates as crates.io would, uploading nothing
 mise run tag 0.2.0 # release the command (see docs/releasing.md); only when asked

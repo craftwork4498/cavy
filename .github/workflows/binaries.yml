@@ -86,9 +86,8 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           name="cavy-v$version-$TARGET"
           mkdir "$name"
-          # The program contains the fonts, whose licence must go with them.
-          cp crates/cavy-cli/README.md LICENSE "$name/"
-          cp crates/cavy-core/template/fonts/OFL.txt "$name/LICENSE-FONTS.txt"
+          # The licences of the libraries and fonts must go with the program.
+          cp crates/cavy-cli/README.md crates/cavy-cli/THIRD-PARTY-LICENSES.txt LICENSE "$name/"
           if [[ "$TARGET" == *windows* ]]; then
             cp "target/$TARGET/release/cavy.exe" "$name/"
             7z a -tzip "$name.zip" "$name" > /dev/null

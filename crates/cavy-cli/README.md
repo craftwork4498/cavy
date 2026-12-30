@@ -50,4 +50,5 @@ With `-o cv.docx`, the format comes from the name.
 
 ## Licence
 
-MIT. The Noto Sans fonts are under the SIL Open Font License.
+MIT. The fonts and libraries inside have their own licences, such as the SIL Open Font
+License for Noto Sans. `cavy licenses` shows them all.

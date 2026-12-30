@@ -86,6 +86,7 @@ pub fn documents(app: App) -> impl IntoView {
             <footer>
                 <span>"Free and open source"</span>
                 <button type="button" class="link" on:click=move |_| dialog.set(Some(Dialog::Privacy))>"Privacy"</button>
+                <a href="licences.html">"Open source licences"</a>
                 <a href="https://github.com/craftwork4498/cavy">"Cavy on GitHub"</a>
                 <a href="https://craftwork4498.github.io/">"More by craftwork4498"</a>
             </footer>

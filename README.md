@@ -75,3 +75,5 @@ Run `mise tasks` to list the other commands.
 ## Licence
 
 [MIT](LICENSE). The CVs and letters you make are yours, with no credit needed.
+The fonts and libraries it includes have their own licences, listed in
+[THIRD-PARTY-LICENSES.txt](crates/cavy-cli/THIRD-PARTY-LICENSES.txt).

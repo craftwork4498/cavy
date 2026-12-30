@@ -316,6 +316,7 @@ fn toolbar<D: Editable>(
                     {item("Download Typst project (zip)", Box::new(save_zip))}
                     <hr />
                     {theme_button()}
+                    <a href="licences.html" target="_blank" on:click=move |_| close_menus(None)>"Open source licences"</a>
                 </div>
             </details>
             {D::CAN_SHARE.then(|| view! {

@@ -15,7 +15,7 @@ shellcheck = "0.12.0"
 # NOTE: plain `trunk` in the mise registry is a different tool (trunk.io);
 # we want the Rust WASM bundler.
 "github:trunk-rs/trunk" = "0.22.3"
-# Browser tests only.
+# For the browser tests and scripts.
 node = "26.15.1"
 
 [tasks.setup]
@@ -58,6 +58,14 @@ run = ["npm ci", "npx playwright install firefox chromium"]
 description = "Browser tests of the site in dist/ (build it first; needs pdftotext and unzip)"
 dir = "e2e"
 run = ["BROWSER=firefox node run.mjs", "BROWSER=chromium node run.mjs"]
+
+[tasks.licences]
+description = "Update the licences of everything we ship (see licences/README.md)"
+run = "node scripts/licences.mjs"
+
+[tasks."licences:check"]
+description = "Check that the licences are up to date, and all ones we allow"
+run = "node scripts/licences.mjs --check"
 
 [tasks."lint:msrv"]
 description = "Check the published crates with the minimum Rust version (rust-version in Cargo.toml)"

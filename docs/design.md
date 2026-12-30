@@ -358,7 +358,7 @@ site. It suits scripts, and people who keep their CV in git.
 
 - The crate is called `cavy`, like the command. `cavy-core` and `cavy-render` are published
   too, only because crates.io needs every dependency there. Their APIs aren't stable.
-- It has one command so far, `build`, to leave room for others.
+- `build` is a command of its own, to leave room for others. `licenses` is the only other one.
 - The fonts are part of the program, so it needs no other files and no network.
 - Files are named after the input, as Typst does, not after the person as on the site.
   A script needs to know the name in advance.
@@ -417,6 +417,23 @@ because GitHub Pages can't send headers. That has limits:
   others' storage. A custom domain would separate them.
 
 The policy is left out of `mise run web`, whose reload script it would block.
+
+## Licences of what we include
+
+The site and the command contain about 420 libraries, and most licences ask for their text to
+go with every copy. `scripts/licences.mjs` writes them all to one file from the exact versions
+in `Cargo.lock`. The site shows it as a page, linked from the list of documents and the File
+menu. The command prints it, and the ready-made programs come with it.
+
+- The same script checks each licence against a list of ones we allow. A git hook runs it, so
+  a library under the GPL, for example, can't get in unnoticed.
+- We wrote our own, rather than use `cargo-about`, because Typst's libraries also contain data
+  under other terms, such as citation styles (CC BY-SA) and hyphenation patterns (some LPPL or
+  MPL). Their notices aren't in the published libraries, so `licences/` has copies, and the
+  check fails when a version changes.
+- That data is unchanged and separate from our code, so it doesn't affect Cavy's own licence
+  or people's documents. This is our reading, not legal advice.
+- The file covers the site and the command together. It is longer than each needs, but simpler.
 
 ## Testing
 
