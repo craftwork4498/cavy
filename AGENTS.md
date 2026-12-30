@@ -74,10 +74,12 @@ tests on push. Don't bypass them with `--no-verify`; fix what they report.
 The browser tests are not a hook, so run them after changing `cavy-web`. They
 leave screenshots in `e2e/shots/`; look at them after a visual change. CI also runs
 them in WebKit, which needs Ubuntu. To do that elsewhere, use Playwright's container
-image.
+image, as CI does.
 
 CI (`.github/workflows/ci.yml`) runs all of these, then deploys `main` to GitHub
-Pages.
+Pages. It skips the site if only `docs/` or the `.md` files beside this one changed. It
+keeps the built Typst engine between runs, so if the engine starts to depend on something
+new, add that to the cache key.
 Add new checks as mise tasks or hooks, so they run the same way locally.
 
 ## Things that are easy to get wrong

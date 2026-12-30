@@ -8,9 +8,14 @@ out=${TRUNK_STAGING_DIR:?run by trunk}
 # Always optimised: an unoptimised Typst is too slow and large to use, and
 # cargo only rebuilds it when it changes.
 # Its own target directory avoids waiting for other cargo commands.
-target=../../target/engine
-cargo build --quiet -p cavy-worker --profile wasm-release --target wasm32-unknown-unknown --target-dir "$target"
-engine=$target/wasm32-unknown-unknown/wasm-release/cavy_worker.wasm
+# CI sets CAVY_ENGINE to a file kept between runs, used if it is there.
+engine=${CAVY_ENGINE:-}
+if [[ ! -s $engine ]]; then
+	target=../../target/engine
+	cargo build --quiet -p cavy-worker --profile wasm-release --target wasm32-unknown-unknown --target-dir "$target"
+	built=$target/wasm32-unknown-unknown/wasm-release/cavy_worker.wasm
+	if [[ -n $engine ]]; then cp "$built" "$engine"; else engine=$built; fi
+fi
 
 hash=$(sha256sum "$engine" | cut -c1-16)
 cp "$engine" "$out/engine-$hash.wasm"

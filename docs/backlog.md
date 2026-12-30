@@ -85,6 +85,7 @@ template.
   - [x] A label saying which CVs share an item, and a way to unlink it
   - [x] Hide single bullets in one CV, so that each can pick from the same job
   - [x] Undo, backups, deleting, and the same item open in two tabs
+- [x] Faster CI: reuse the engine, test the browsers side by side in Playwright's container
 - [x] A `cavy` command that builds PDF and Word files from Cavy files
 - [x] `mise run tag` to release it, with ready-made programs for Linux, macOS and Windows
 - [ ] First release: publish by hand and set up trusted publishing (see `releasing.md`), then
