@@ -493,11 +493,13 @@ const tests = {
     await page.getByText("Linked with “My CV”.").waitFor();
     assert.equal((await stored(second)).sections[0].employers.length, 1);
 
-    // A third CV is offered the linked job once.
+    // A third CV is offered the linked job once, to copy or to link.
     await toDocuments(page);
     await page.getByRole("button", { name: "New CV" }).click();
     await choose(page, "Start blank");
     await page.locator("#s0-copy").click();
+    await dialog.getByText(/^Also in “My CV( 2)?” · /).waitFor();
+    assert.equal(await dialog.getByLabel("Changed while away").count(), 1);
     await dialog.getByLabel("Keep them in sync").check();
     assert.equal(await dialog.getByLabel("Changed while away").count(), 1);
     await dialog.getByText(/^Also in “My CV( 2)?” · /).waitFor();

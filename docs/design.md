@@ -229,7 +229,8 @@ whole sections. `copy.rs` in `cavy-core` decides what to offer and where it goes
 
 - The other CVs are the library. A separate one of saved sections would be a second
   place to keep tidy.
-- Anything this CV already has is left out, and what several have is offered once.
+- Anything this CV already has is left out, and what several have is offered once,
+  naming the others.
 - Copies fill empty boxes first, so a new CV isn't left with a blank job.
 - The buttons appear only when there is another CV.
 

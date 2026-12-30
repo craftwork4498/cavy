@@ -191,7 +191,12 @@ pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) ->
     let count = Memo::new(move |_| chosen.with(|c| c.iter().filter(|c| **c).count()));
 
     let list = move || {
-        let offers = if linking.get() { &linkable } else { &copies };
+        let linking = linking.get();
+        let offers = if linking { &linkable } else { &copies };
+        // Each is listed under one CV, so say which others it stands for.
+        let same = |cv: &Cv, piece: &Piece| {
+            if linking { piece.link().is_some_and(|l| links::linked(cv).contains_key(l)) } else { copy::has(cv, piece) }
+        };
         let mut n = 0;
         let groups: Vec<_> = others
             .iter()
@@ -206,7 +211,7 @@ pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) ->
                         let mut summary = piece.summary();
                         let also: Vec<_> = others
                             .iter()
-                            .filter(|o| o.id != other.id && piece.link().is_some_and(|l| links::linked(&o.cv).contains_key(l)))
+                            .filter(|o| o.id != other.id && same(&o.cv, piece))
                             .map(|o| format!("“{}”", title_or(&o.title, Cv::UNTITLED)))
                             .collect();
                         if !also.is_empty() {

@@ -142,6 +142,15 @@ pub fn offer(here: &Cv, place: Place, others: &[Cv]) -> Vec<Vec<Piece>> {
     others.iter().map(|cv| pieces(cv).into_iter().filter(&mut new).collect()).collect()
 }
 
+/// Whether a CV has something that says the same.
+pub fn has(cv: &Cv, piece: &Piece) -> bool {
+    let wanted = piece.plain();
+    cv.sections.iter().any(|s| match piece {
+        Piece::Section(_) => Piece::Section(tidy(s)).plain() == wanted,
+        _ => items(&s.body).iter().any(|p| p.plain() == wanted),
+    })
+}
+
 /// What each of the `others` has that could be linked to a place in `here`, and
 /// whether `here` already has the same thing. Items already linked with it are left
 /// out, and those linked with each other are offered once, from the first.
@@ -252,6 +261,10 @@ mod tests {
         let all = ["Northwind Example Systems Ltd", "Research Software Engineer, University of Exampleton"];
         assert_eq!(titles(&got)[0][..2], all);
         assert_eq!(titles(&got)[1], ["Changed Ltd"]);
+        let also: Vec<bool> = got[0].iter().map(|p| has(&other, p)).collect();
+        assert_eq!(also, [false, true, true]);
+        let sections = offer(&Cv::blank(), Place::Sections, std::slice::from_ref(&example)).remove(0);
+        assert_eq!(sections.iter().filter(|p| !has(&other, p)).count(), 1);
         assert_eq!(got[0][0].summary(), "Senior Software Engineer, Software Engineer · Jan 2022 – Present · 7 bullets");
         assert_eq!(titles(&offer(&example, Place::Section(0), &[other.clone()])), [["Changed Ltd"]]);
         assert_eq!(titles(&offer(&example, Place::Sections, &[other.clone()])), [["Employment"]]);
