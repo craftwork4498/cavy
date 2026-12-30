@@ -1,0 +1,62 @@
+# Deploy the site from a release again, by hand (Actions -> Pages -> Run workflow), for
+# example to go back to an earlier one. A new release deploys itself (release.yml).
+#
+# The github-pages environment must allow main, where this runs, and tags matching v*,
+# for release.yml (Settings -> Environments -> github-pages).
+name: Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to deploy, such as v0.2.0 (default: the latest)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Find the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.find.outputs.ref }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          # Fails if there is no such release.
+          tag=$(gh release view ${TAG:+"$TAG"} --json tagName --jq .tagName)
+          echo "Deploying $tag"
+          echo "ref=refs/tags/$tag" >> "$GITHUB_OUTPUT"
+
+  site:
+    name: Site
+    needs: release
+    uses: ./.github/workflows/site.yml
+    with:
+      ref: ${{ needs.release.outputs.ref }}
+
+  deploy:
+    name: Deploy
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, whichever workflow it comes from.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,6 +1,5 @@
-# Run the same checks as the git hooks, build the site and test it in a browser.
-# Pushes to main then deploy that same build to GitHub Pages, unless only the docs
-# changed. This needs Settings -> Pages -> Source set to "GitHub Actions".
+# Run the same checks as the git hooks, build the site and test it in each browser.
+# Nothing is deployed from here: releases do that (release.yml).
 name: CI
 
 on:
@@ -59,9 +58,9 @@ jobs:
           # A pull request is checked out merged, so its first parent is main.
           fetch-depth: 2
       # On main, compare with the last commit that passed, not the last push: that
-      # one may have failed or been cancelled, and its changes still need deploying.
-      # If in doubt, build.
-      - name: Skip the site if only the docs changed
+      # one may have failed or been cancelled, and its changes still need testing.
+      # If in doubt, build. Releases always do.
+      - name: Skip the site if nothing in it changed
         id: compare
         env:
           GH_TOKEN: ${{ github.token }}
@@ -77,106 +76,17 @@ jobs:
           esac
           if [ -n "$base" ] && changed=$(git diff --name-only "$base" HEAD); then
             printf 'Changed since %s:\n%s\n' "$base" "$changed"
-            # Only these: a README inside crates/ can be part of what we build.
-            if ! grep -qvE '^(docs/.*|[^/]+\.md)$' <<< "$changed"; then site=false; fi
+            # Only the docs, the command and releasing. Not every file in crates/cavy-cli:
+            # the site shows its list of licences.
+            others='^(docs/.*|[^/]+\.md|crates/cavy-cli/((src|tests)/.*|README\.md)|\.mise/tasks/tag|\.github/workflows/(release|binaries|binary|pages)\.yml)$'
+            if ! grep -qvE "$others" <<< "$changed"; then site=false; fi
           fi
           echo "site=$site" | tee -a "$GITHUB_OUTPUT"
 
   site:
-    name: Build the site
+    name: Site
     needs: changes
     if: needs.changes.outputs.site == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      playwright: ${{ steps.playwright.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # The Typst engine takes the longest to build and rarely changes. The key must
-      # name everything it is made from. It doesn't use cavy-core.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: engine
-        with:
-          path: target/engine.wasm
-          key: engine-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'mise.toml', 'crates/cavy-worker/**', 'crates/cavy-render/Cargo.toml', 'crates/cavy-render/src/**', 'scripts/post-build.sh') }}
-      # When it does change, at least its libraries are already built. It has its own
-      # target directory (scripts/post-build.sh).
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.engine.outputs.cache-hit != 'true'
-        with:
-          key: engine
-          workspaces: ". -> target/engine"
-      - run: mise run lint:wasm
-      - run: mise run build
-        env:
-          CAVY_ENGINE: ${{ github.workspace }}/target/engine.wasm
-      # The tests use the container for this version, which has its browsers.
-      - id: playwright
-        run: echo "version=$(jq -r .dependencies.playwright e2e/package.json)" >> "$GITHUB_OUTPUT"
-      # What is tested below is exactly what is deployed.
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: dist
-
-  browser:
-    name: Test in ${{ matrix.browser }}
-    needs: site
-    runs-on: ubuntu-latest
-    # Has the browsers and the many system libraries they need. Installing those with
-    # apt took 35 minutes on a bad day.
-    container:
-      image: mcr.microsoft.com/playwright:v${{ needs.site.outputs.playwright }}-noble
-      options: --ipc=host
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [firefox, chromium, webkit]
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Only Typst, to check that the exported projects build.
-      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
-        with:
-          install_args: typst
-          cache_key_prefix: mise-e2e
-      - name: Install poppler and unzip
-        timeout-minutes: 5
-        run: |
-          apt-get -o Acquire::Retries=3 update
-          apt-get -o Acquire::Retries=3 install -y --no-install-recommends poppler-utils unzip
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: github-pages
-      - run: mkdir dist && tar -xf artifact.tar -C dist
-      - run: npm ci
-        working-directory: e2e
-      - name: Test
-        working-directory: e2e
-        env:
-          BROWSER: ${{ matrix.browser }}
-          # Firefox won't start as root in a home folder that belongs to someone else.
-          HOME: /root
-        run: node run.mjs
-
-  deploy:
-    name: Deploy
-    # Everything, so that a commit is only ever deployed by a run that passes. The
-    # changes job relies on it.
-    needs: [check, msrv, browser]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+    uses: ./.github/workflows/site.yml
+    with:
+      cache: true

@@ -57,7 +57,7 @@ if [[ -n "${usage_no_push:-}" && "${usage_no_push}" != "false" ]]; then
   exit 0
 fi
 if [[ "${usage_yes:-false}" == "false" ]]; then
-  read -r -p "Push $default and $tag to origin? This publishes $version to crates.io. [y/N] " answer
+  read -r -p "Push $default and $tag to origin? This publishes $version to crates.io and the site. [y/N] " answer
   if [[ ! "$answer" =~ ^[Yy]$ ]]; then
     echo "Not pushed. To push later: git push --atomic origin $default $tag"
     echo "To undo: git tag -d $tag$([[ "$version" != "$current" ]] && echo " && git reset --hard HEAD~1")"

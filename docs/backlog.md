@@ -89,8 +89,9 @@ template.
 - [x] A `cavy` command that builds PDF and Word files from Cavy files
 - [x] `mise run tag` to release it, with ready-made programs for Linux, macOS and Windows
 - [x] Show the licences of everything we include, and check new ones
-- [ ] First release: publish by hand and set up trusted publishing (see `releasing.md`), then
-      update the install instructions in the README
+- [x] First release: published by hand, with instructions in the README
+- [x] Deploy the site only with a release, after the browser tests pass
+- [ ] See the next release publish itself, as trusted publishing hasn't been used yet
 - [x] Measure what Harper would cost (see the design)
 - [ ] Spelling and grammar checking with Harper: off until asked for, on prose only,
       with the filter in the design, British English and a personal dictionary

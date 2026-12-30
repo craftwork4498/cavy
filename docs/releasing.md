@@ -1,7 +1,8 @@
-# Releasing the command
+# Releasing
 
-This is only about the `cavy` command. The site deploys itself from `main`, whether or not there
-is a release.
+A release publishes the `cavy` command and deploys the site, from the same commit. So the
+command can always open what the site saves. Pushing to `main` only runs the tests. Even a small
+fix to the site needs a release, so make one whenever it is worth having: `v0.2.1` costs nothing.
 
 Three crates are published to crates.io, always together and at the same version:
 `cavy-core`, `cavy-render` and `cavy`. They depend on each other at exactly that version. The
@@ -34,10 +35,12 @@ If a check fails, fix it, commit and run the task again. `--no-push` stops after
 
 The Release workflow (`.github/workflows/release.yml`) then:
 
-1. Repeats the checks, and makes sure the tag matches the version.
+1. Repeats the checks, and makes sure the tag matches the version. It also builds the site and
+   tests it in Firefox, Chromium and WebKit (`site.yml`). If anything fails, it stops here,
+   before the parts that can't be undone.
 2. Publishes the crates in order. It skips any that are already there, so it can be run
    again after a failure.
-3. Creates a GitHub release with notes.
+3. Deploys the site that it tested, and creates a GitHub release with notes.
 4. Builds `cavy` for Linux and macOS (Intel and ARM) and Windows (Intel), and attaches them
    with their checksums (`binaries.yml`).
 
@@ -48,7 +51,13 @@ jobs** later to add the missing ones.
 To try those builds without a release, run the **Binaries** workflow by hand from the Actions
 tab. It keeps them with the run.
 
-Neither workflow uses a build cache, because they make what people download.
+To go back to an earlier site, or deploy one again, run the **Pages** workflow by hand and give
+the tag. It tests it again first. Files saved by a newer version may not open in an older one.
+
+None of these use a build cache, because they make what people download.
+
+If the browser tests fail on a tag, nothing is published. Delete the tag (`git push origin
+:v0.2.0` and `git tag -d v0.2.0`), fix the problem and run the task again with the same version.
 
 If a change needs a newer Rust, raise `rust-version` in `Cargo.toml` and in both READMEs. CI
 checks it with `mise run lint:msrv`.
@@ -73,8 +82,10 @@ GitHub. It only works for crates that exist, so the first release is by hand:
    `release.yml`, environment `release`.
 5. In the GitHub repository, under **Settings**, then **Environments**, create one named
    `release`. Add yourself as a required reviewer to approve each publish.
-6. Run `mise run tag v0.1.0`. The workflow sees that the crates are published, and only makes the
+6. Under **Environments**, open `github-pages`, and allow tags matching `v*` as well as the branch
+   `main`. Without it, a release can't deploy the site.
+7. Run `mise run tag v0.1.0`. The workflow sees that the crates are published, and only makes the
    GitHub release.
-7. Delete the token from step 2.
-8. In the main README, change the install command to `cargo install cavy --locked`, and link to
+8. Delete the token from step 2.
+9. In the main README, change the install command to `cargo install cavy --locked`, and link to
    the ready-made programs.

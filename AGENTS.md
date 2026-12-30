@@ -14,7 +14,7 @@ same documents from saved files.
 - `docs/backlog.md`: what to do next, in order.
 
 Current state: a test version is live at <https://craftwork4498.github.io/cavy/>.
-It is not a release, but version 1 of the file and link formats is frozen.
+It shows the latest release, not `main`. Version 1 of the file and link formats is frozen.
 
 ## Layout
 
@@ -78,10 +78,11 @@ leave screenshots in `e2e/shots/`; look at them after a visual change. CI also r
 them in WebKit, which needs Ubuntu. To do that elsewhere, use Playwright's container
 image, as CI does.
 
-CI (`.github/workflows/ci.yml`) runs all of these, then deploys `main` to GitHub
-Pages. It skips the site if only `docs/` or the `.md` files beside this one changed. It
-keeps the built Typst engine between runs, so if the engine starts to depend on something
-new, add that to the cache key.
+CI (`.github/workflows/ci.yml`) runs all of these on `main` and pull requests, but
+deploys nothing. The site goes live with a release (`docs/releasing.md`), from the same
+workflow that tests it (`site.yml`). CI skips the site if only the docs, the command's code
+or the release workflows changed. It keeps the built Typst engine between runs, so if the
+engine starts to depend on something new, add that to the cache key.
 Add new checks as mise tasks or hooks, so they run the same way locally.
 
 ## Things that are easy to get wrong

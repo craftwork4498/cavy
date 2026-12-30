@@ -18,6 +18,7 @@ a general Typst editor (typst.app already does that well).
 |----------|--------|-----|
 | Site | Static, no backend | Free to host, and CVs are personal data we never want to hold |
 | Hosting | GitHub Pages | Free, simple, and already used for the owner's other projects |
+| Deploying the site | Only with a release of the command | The command can always open what the site saves |
 | Licence | MIT, for the app and the template | Friends can reuse either freely |
 | UI | Leptos CSR, built with trunk | Works as static files, shares Rust types with the generator, and matches the owner's other projects |
 | Rendering | The real Typst compiler, as wasm | The preview is the PDF, not an approximation of it |
