@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 # What Harper needs. Typst alone would be 1.92.
@@ -14,8 +14,8 @@ homepage = "https://craftwork4498.github.io/cavy/"
 [workspace.dependencies]
 # Released together, and their APIs can change, so exactly the version above.
 # `mise run tag` sets all three.
-cavy-core = { path = "crates/cavy-core", version = "=0.1.0" }
-cavy-render = { path = "crates/cavy-render", version = "=0.1.0" }
+cavy-core = { path = "crates/cavy-core", version = "=0.1.1" }
+cavy-render = { path = "crates/cavy-render", version = "=0.1.1" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
