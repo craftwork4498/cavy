@@ -59,7 +59,7 @@ A document is a `Cv` or a `Letter`. Both implement `Doc` in `cavy-core`, so stor
 undo, preview and exports are written once. `Editable` in `cavy-web` adds what differs
 on screen: the form, the menu items and whether it can be shared.
 
-`template/` holds the designs (`cv.typ` and `letter.typ`), fonts and licences, which
+`crates/cavy-core/template/` holds the designs (`cv.typ` and `letter.typ`), fonts and licences, which
 began as the owner's shareable templates. The CV design has since changed to cope with missing
 fields, because a half-filled form must still compile.
 
@@ -350,6 +350,24 @@ endian), a salt (16), a nonce (12), then the data with its AES-GCM tag.
 
 **Autosave.** Every change is saved in `localStorage` straight away, with a
 visible "Clear my data" button for shared computers.
+
+## Command line
+
+`cavy build` turns saved Cavy files into PDF, Word or a Typst zip, with the same code as the
+site. It suits scripts, and people who keep their CV in git.
+
+- The crate is called `cavy`, like the command. `cavy-core` and `cavy-render` are published
+  too, only because crates.io needs every dependency there. Their APIs aren't stable.
+- It has one command so far, `build`, to leave room for others.
+- The fonts are part of the program, so it needs no other files and no network.
+- Files are named after the input, as Typst does, not after the person as on the site.
+  A script needs to know the name in advance.
+- The format comes from the output's name or `--format`. An unclear request, such as
+  two results for one file, is refused before anything is written.
+- Unfinished letters get a warning, not an error, as on the site.
+- PDFs hold no creation time, so the same input gives the same file. A letter with no
+  date is the exception, and `--date` fixes it.
+- The date uses `jiff`, as the standard library can't tell the local date.
 
 ## Interface
 

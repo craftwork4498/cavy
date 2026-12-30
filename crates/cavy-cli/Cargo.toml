@@ -1,0 +1,20 @@
+[package]
+name = "cavy"
+description = "Build CVs and cover letters as PDF or Word from Cavy files"
+keywords = ["cv", "resume", "cover-letter", "typst", "pdf"]
+categories = ["command-line-utilities", "text-processing"]
+readme = "README.md"
+exclude = ["tests"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+cavy-core = { workspace = true, features = ["fonts"] }
+cavy-render.workspace = true
+clap = { version = "4", features = ["derive"] }
+# For today's date where the user is, which the standard library can't tell.
+jiff = "0.2"

@@ -7,7 +7,8 @@ Guidance for AI coding agents (and people) working on Cavy.
 A static website where people fill in a form, watch their CV or cover letter update live, and
 take it away as a PDF, a Word file, a JSON file, a share link or a zip of Typst sources. They
 can keep several documents.
-There is no server: Typst runs in the browser as wasm.
+There is no server: Typst runs in the browser as wasm. The `cavy` command builds the
+same documents from saved files.
 
 - `docs/design.md`: architecture, decisions and their reasons. Read it first.
 - `docs/backlog.md`: what to do next, in order.
@@ -22,8 +23,9 @@ It is not a release, but version 1 of the file and link formats is frozen.
 | `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
+| `crates/cavy-cli` | The `cavy` command, which is also its crate's name. Its README is what crates.io shows |
 | `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `follow.rs` links the form and the preview |
-| `template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
+| `crates/cavy-core/template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
 | `scripts/post-build.sh` | Run by trunk: builds the engine and adds `/share/` |
 | `e2e/` | Browser tests with Playwright |
 
@@ -60,6 +62,7 @@ mise run build     # build the site into dist/
 mise run e2e:setup # install the test browsers, once
 mise run e2e       # tests of dist/ in Firefox and Chromium, so build first
 mise run check     # every git hook on all files
+mise run publish:check # package the crates as crates.io would, uploading nothing
 ```
 
 Hooks are defined in `prek.toml` and run by
@@ -99,8 +102,12 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
   `content`, not `string`, or clicks on it won't find its field.
 - **A new field needs adding to the Word export too.** `docx.rs` doesn't use the Typst
   files, so nothing fails if it is left out.
+- **Published crates can only use files inside their own folder.** That is why `template/` is
+  in `cavy-core`. `mise run publish:check` finds mistakes. See `docs/releasing.md`.
+- **The fonts are behind the `fonts` feature of `cavy-core`.** Never turn it on for
+  `cavy-web`, which downloads them separately.
 - **Upgrading Typst** means changing the version in `cavy-render`, `mise.toml` and
-  `template/mise.toml` together.
+  `crates/cavy-core/template/mise.toml` together.
 - **Anything parsing user text must be linear.** A share link can contain up to
   1 MB of hostile text (see `hostile_input_is_fast`).
 
@@ -109,7 +116,7 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
 - Commit each logical piece of work when it is done and the hooks pass. Don't
   leave a session's work in one large commit, or uncommitted.
 - Say why in the message, not only what.
-- Don't push, tag or release unless asked.
+- Don't push, tag, release or publish unless asked. A published version can't be deleted.
 
 ## Keep the docs up to date
 

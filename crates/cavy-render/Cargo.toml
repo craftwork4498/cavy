@@ -4,14 +4,17 @@ description = "Compiles generated Typst files to SVG pages and PDF, in memory"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+exclude = ["tests"]
 
 [dependencies]
-# Keep in step with the `typst` tool in mise.toml and template/mise.toml.
+# Keep in step with the `typst` tool in mise.toml and crates/cavy-core/template/mise.toml.
 typst = "=0.15.1"
 typst-layout = "=0.15.1"
 typst-pdf = "=0.15.1"
 typst-svg = "=0.15.1"
 
 [dev-dependencies]
-cavy-core.workspace = true
+cavy-core = { workspace = true, features = ["fonts"] }

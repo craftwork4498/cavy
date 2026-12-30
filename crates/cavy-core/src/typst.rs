@@ -8,10 +8,10 @@ use crate::markup::{one_line, string, to_typst};
 use crate::model::*;
 
 /// The design, shared by every CV.
-pub const DESIGN: &str = include_str!("../../../template/cv.typ");
+pub const DESIGN: &str = include_str!("../template/cv.typ");
 
 /// The layout of cover letters, which builds on [`DESIGN`].
-pub const LETTER_DESIGN: &str = include_str!("../../../template/letter.typ");
+pub const LETTER_DESIGN: &str = include_str!("../template/letter.typ");
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct File {

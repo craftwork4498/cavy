@@ -10,10 +10,22 @@ use crate::model::Doc;
 pub const FONTS: [&str; 4] =
     ["NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSans-Italic.ttf", "NotoSans-BoldItalic.ttf"];
 
-const README: &str = include_str!("../../../template/README.md");
-const MISE: &str = include_str!("../../../template/mise.toml");
-const LICENSE: &str = include_str!("../../../template/LICENSE");
-const FONT_LICENSE: &str = include_str!("../../../template/fonts/OFL.txt");
+/// The files in [`FONTS`], with their names.
+#[cfg(feature = "fonts")]
+pub fn fonts() -> Vec<(&'static str, Vec<u8>)> {
+    const DATA: [&[u8]; 4] = [
+        include_bytes!("../template/fonts/NotoSans-Regular.ttf"),
+        include_bytes!("../template/fonts/NotoSans-Bold.ttf"),
+        include_bytes!("../template/fonts/NotoSans-Italic.ttf"),
+        include_bytes!("../template/fonts/NotoSans-BoldItalic.ttf"),
+    ];
+    FONTS.into_iter().zip(DATA.map(<[u8]>::to_vec)).collect()
+}
+
+const README: &str = include_str!("../template/README.md");
+const MISE: &str = include_str!("../template/mise.toml");
+const LICENSE: &str = include_str!("../template/LICENSE");
+const FONT_LICENSE: &str = include_str!("../template/fonts/OFL.txt");
 
 /// Build the zip. `fonts` holds a name from [`FONTS`] and the file's bytes.
 pub fn zip(doc: &impl Doc, today: &str, fonts: &[(&str, Vec<u8>)]) -> Vec<u8> {

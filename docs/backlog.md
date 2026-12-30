@@ -9,7 +9,7 @@ in [design.md](design.md).
 - [x] Prove that Typst runs in wasm, and measure size and speed
 - [x] mise environment, prek hooks, AGENTS.md, design and backlog
 - [x] Replace the placeholder crate with the workspace in the design
-- [x] Copy the shareable template and fonts into `template/`, with licences
+- [x] Copy the shareable template and fonts into `template/` (now in `cavy-core`), with licences
       (copyright line: craftwork4498, as in `LICENSE`)
 - [x] CI: run the hooks, tests and wasm lint on every push
 - [x] MIT licence
@@ -85,6 +85,10 @@ template.
   - [x] A label saying which CVs share an item, and a way to unlink it
   - [x] Hide single bullets in one CV, so that each can pick from the same job
   - [x] Undo, backups, deleting, and the same item open in two tabs
+- [x] A `cavy` command that builds PDF and Word files from Cavy files
+- [ ] Publish it on crates.io (see `releasing.md`), then update the install command in the
+      README
+- [ ] Ready-made programs on GitHub releases, for people without Rust
 - [x] Measure what Harper would cost (see the design)
 - [ ] Spelling and grammar checking with Harper: off until asked for, on prose only,
       with the filter in the design, British English and a personal dictionary

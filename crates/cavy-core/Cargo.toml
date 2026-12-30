@@ -3,8 +3,16 @@ name = "cavy-core"
 description = "CV data model, Typst generator, share links and zip export"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
-publish.workspace = true
+# The fonts are under the second.
+license = "MIT AND OFL-1.1"
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+exclude = ["tests"]
+
+[features]
+# The fonts themselves, 2.5 MB. The site downloads them separately instead.
+fonts = []
 
 [dependencies]
 serde.workspace = true

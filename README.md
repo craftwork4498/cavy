@@ -25,6 +25,29 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
 - **Take the source.** Download a zip of Typst files to edit on typst.app or
   build on your own computer.
 
+## Command line
+
+`cavy` builds the same documents on your own computer, for scripts or for keeping a CV in
+git. Save one from the site with **File**, then **Save as a Cavy file**, and:
+
+```sh
+cavy build cv.cavy.json                      # cv.pdf, beside it
+cavy build cv.cavy.json -f pdf,docx          # a Word file too
+cavy build *.cavy.json -f pdf,docx -o out/   # several, into a folder
+```
+
+To install it, you need [Rust](https://rustup.rs) 1.92 or later. It isn't on crates.io yet, so
+install it from here:
+
+```sh
+cargo install --git https://github.com/craftwork4498/cavy cavy --locked
+```
+
+It takes a few minutes, because it compiles Typst. The
+[command's own README](crates/cavy-cli/README.md) has the other options.
+
+## Plans
+
 Spelling and grammar checking is planned after the first release.
 
 ## Development

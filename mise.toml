@@ -59,6 +59,10 @@ description = "Browser tests of the site in dist/ (build it first; needs pdftote
 dir = "e2e"
 run = ["BROWSER=firefox node run.mjs", "BROWSER=chromium node run.mjs"]
 
+[tasks."publish:check"]
+description = "Package and build the published crates as crates.io would, without uploading"
+run = "cargo publish --dry-run -p cavy-core -p cavy-render -p cavy"
+
 [tasks.check]
 description = "Run every git hook, including the pre-push ones, on all files"
 run = ["prek run --all-files", "prek run --all-files --hook-stage pre-push"]

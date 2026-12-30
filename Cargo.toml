@@ -6,11 +6,15 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-publish = false
+# As for Typst.
+rust-version = "1.92"
+repository = "https://github.com/craftwork4498/cavy"
+homepage = "https://craftwork4498.github.io/cavy/"
 
 [workspace.dependencies]
-cavy-core = { path = "crates/cavy-core" }
-cavy-render = { path = "crates/cavy-render" }
+# The versions are for crates.io, and must match the one above.
+cavy-core = { path = "crates/cavy-core", version = "0.1.0" }
+cavy-render = { path = "crates/cavy-render", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

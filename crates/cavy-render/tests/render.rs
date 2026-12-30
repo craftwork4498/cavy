@@ -12,8 +12,7 @@ macro_rules! original {
 }
 
 fn renderer() -> Renderer {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../template/fonts/");
-    Renderer::new(cavy_core::project::FONTS.map(|f| std::fs::read(format!("{dir}{f}")).unwrap()))
+    Renderer::new(cavy_core::project::fonts().into_iter().map(|(_, data)| data))
 }
 
 fn render(r: &mut Renderer, doc: &impl Doc) -> PagedDocument {

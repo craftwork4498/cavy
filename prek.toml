@@ -6,7 +6,7 @@ default_install_hook_types = ["pre-commit", "pre-push"]
 default_stages = ["pre-commit"]
 
 # Third-party files stay exactly as published.
-exclude = "^template/fonts/"
+exclude = "^crates/cavy-core/template/fonts/"
 
 # --- Built-in hygiene hooks -------------------------------------------------
 [[repos]]

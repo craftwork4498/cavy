@@ -6,5 +6,5 @@ typ = "typ"
 extend-exclude = [
   "crates/cavy-core/tests/fixtures/*/link*.txt",
   "*.svg",
-  "template/fonts/",
+  "crates/cavy-core/template/fonts/",
 ]
