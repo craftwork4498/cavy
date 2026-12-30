@@ -506,8 +506,8 @@ or the command and the site would make different PDFs from the same file.
 **Licences.** Harper's grammar rules use small language models, which can't be left out. They
 were trained on text that includes GUM, parts of which allow only non-commercial use. Harper
 ships the models as Apache-2.0, but hasn't answered
-[a question about that](https://github.com/Automattic/harper/issues/4468). Cavy is free, and
-credits GUM in its licences. Anyone selling a program based on Cavy should look into it.
+[a question about that](https://github.com/Automattic/harper/issues/4468). We rely on
+the licence that Harper gives, and credit GUM in ours. Anyone selling a program based on Cavy should look into it.
 
 ## Address
 

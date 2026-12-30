@@ -95,8 +95,8 @@ template.
 - [ ] See the next release publish itself, as trusted publishing hasn't been used yet
 - [x] Measure what Harper would cost (see the design)
 - [x] Spelling and grammar checking with Harper, on the site and as `cavy check`
-- [ ] Before releasing it: decide whether Harper's language models are all right to ship (see
-      the design), and try it on real phones, as it needs a lot of memory
+- [x] Decide whether Harper's language models are all right to ship (yes: see the design)
+- [ ] Try the spelling checker on real phones, as it needs a lot of memory
 - [x] Settings for the command in `cavy.toml`
 - [ ] Put the site's personal dictionary in backups, and offer it as a `cavy.toml`
 - [ ] Maybe: name and contact details in `cavy.toml`, only to fill in ones left blank
