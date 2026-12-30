@@ -1,6 +1,7 @@
 //! Copying jobs, items and whole sections from one CV into another.
 
 use crate::docx::dates;
+use crate::links;
 use crate::markup::one_line;
 use crate::model::*;
 
@@ -23,6 +24,40 @@ pub enum Piece {
 }
 
 impl Piece {
+    /// What it says, whatever is hidden, folded or linked.
+    pub fn plain(&self) -> Piece {
+        match self {
+            Piece::Section(s) => {
+                let mut s = tidy(s);
+                match &mut s.body {
+                    Body::Employment { employers } => employers.iter_mut().for_each(|e| *e = e.plain()),
+                    Body::Entries { entries } => entries.iter_mut().for_each(|e| *e = e.plain()),
+                    Body::Skills { .. } | Body::Text { .. } => {}
+                }
+                Piece::Section(s)
+            }
+            Piece::Employer(e) => Piece::Employer(e.plain()),
+            Piece::Entry(e) => Piece::Entry(e.plain()),
+            Piece::Skill(s) => Piece::Skill(s.clone()),
+        }
+    }
+
+    pub fn link(&self) -> Option<&str> {
+        match self {
+            Piece::Employer(e) => e.link.as_deref(),
+            Piece::Entry(e) => e.link.as_deref(),
+            Piece::Section(_) | Piece::Skill(_) => None,
+        }
+    }
+
+    pub(crate) fn set_link(&mut self, link: Option<String>) {
+        match self {
+            Piece::Employer(e) => e.link = link,
+            Piece::Entry(e) => e.link = link,
+            Piece::Section(_) | Piece::Skill(_) => {}
+        }
+    }
+
     pub fn title(&self) -> String {
         let (title, fallback) = match self {
             Piece::Section(s) => (one_line(&s.title), "Untitled section"),
@@ -83,6 +118,8 @@ pub fn offer(here: &Cv, place: Place, others: &[Cv]) -> Vec<Vec<Piece>> {
         },
     };
     let pieces = |cv: &Cv| -> Vec<Piece> {
+        let mut cv = cv.clone();
+        links::unlink_all(&mut cv);
         let sections = cv.sections.iter().filter(|s| !s.is_empty());
         match wanted {
             None => sections.map(|s| Piece::Section(tidy(s))).collect(),
@@ -91,15 +128,33 @@ pub fn offer(here: &Cv, place: Place, others: &[Cv]) -> Vec<Vec<Piece>> {
             }
         }
     };
-    let mut seen = pieces(here);
+    let mut seen: Vec<Piece> = pieces(here).iter().map(Piece::plain).collect();
     let mut new = |piece: &Piece| {
-        let new = !seen.contains(piece);
+        let plain = piece.plain();
+        let new = !seen.contains(&plain);
         if new {
-            seen.push(piece.clone());
+            seen.push(plain);
         }
         new
     };
     others.iter().map(|cv| pieces(cv).into_iter().filter(&mut new).collect()).collect()
+}
+
+/// What each of the `others` has that could be linked to a place in `here`, and
+/// whether `here` already has the same thing. Items already linked are left out.
+pub fn offer_links(here: &Cv, place: Place, others: &[Cv]) -> Vec<Vec<(Piece, bool)>> {
+    let kind = match place {
+        Place::Section(i) => here.sections.get(i).map(|s| std::mem::discriminant(&s.body)),
+        Place::Sections => None,
+    };
+    let linked = links::linked(here);
+    let offer = |cv: &Cv| {
+        let sections = cv.sections.iter().filter(|s| Some(std::mem::discriminant(&s.body)) == kind);
+        let pieces = sections.flat_map(|s| items(&s.body)).filter(|p| !matches!(p, Piece::Skill(_)));
+        let new = pieces.filter(|p| p.link().is_none_or(|l| !linked.contains_key(l)));
+        new.map(|p| (links::find(here, &p).is_some(), p)).map(|(found, p)| (p, found)).collect()
+    };
+    others.iter().map(offer).collect()
 }
 
 fn tidy(section: &Section) -> Section {
@@ -204,6 +259,29 @@ mod tests {
             assert_eq!(offer(&Cv::blank(), Place::Section(i), &[other.clone()]), [vec![]]);
         }
         assert_eq!(offer(&other, Place::Sections, &[Cv::blank()]), [vec![]]);
+    }
+
+    #[test]
+    fn offers_links() {
+        let example = Cv::example();
+        let mut other = example.clone();
+        let Body::Employment { employers } = &mut other.sections[0].body else { panic!() };
+        employers[0].company = "Changed Ltd".into();
+        employers[1].roles[0].bullets[0].hidden = true;
+        links::set_link(&mut other, (0, 2), Some("x".into()));
+        let found = |here: &Cv| -> Vec<bool> {
+            offer_links(here, Place::Section(0), std::slice::from_ref(&other)).remove(0).iter().map(|o| o.1).collect()
+        };
+        assert_eq!(found(&example), [false, true, true]);
+        let mut linked = example.clone();
+        links::set_link(&mut linked, (0, 2), Some("x".into()));
+        assert_eq!(found(&linked), [false, true]);
+        // Skills, text and whole sections can't be linked.
+        for place in [Place::Sections, Place::Section(4), Place::Section(5), Place::Section(99)] {
+            assert_eq!(offer_links(&example, place, std::slice::from_ref(&other)), [vec![]], "{place:?}");
+        }
+        // Copies never are.
+        assert!(offer(&Cv::blank(), Place::Section(0), &[other]).concat().iter().all(|p| p.link().is_none()));
     }
 
     #[test]

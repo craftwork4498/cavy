@@ -389,6 +389,103 @@ const tests = {
     assert.equal(await page.locator("#form .collapsed").count(), 0);
   },
 
+  async "linked items stay the same in every CV"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    const first = await page.evaluate(() => location.hash);
+    await toDocuments(page);
+    await page.getByRole("button", { name: "New CV" }).click();
+    await choose(page, "Start blank");
+    const second = await page.evaluate(() => location.hash);
+    const stored = (hash) => page.evaluate((h) => JSON.parse(localStorage.getItem("cavy.doc." + h.slice(6))).cv, hash);
+    const job = async (hash) => (await stored(hash)).sections[0].employers[0];
+    const dialog = page.locator("dialog[open]");
+
+    await page.locator("#s0-copy").click();
+    await dialog.getByLabel("Keep them in sync").check();
+    assert.ok(await dialog.getByRole("button", { name: "Link", exact: true }).isDisabled());
+    await dialog.getByLabel("Northwind Example Systems Ltd").check();
+    await page.screenshot({ path: join(shots, "link.png") });
+    assert.deepEqual(await audit(page, "link dialog"), []);
+    await dialog.getByRole("button", { name: "Link 1" }).click();
+    await page.waitForFunction(() => document.activeElement.id === "s0-e0-company");
+    await page.getByText("Linked with “My CV”.").waitFor();
+    assert.ok((await job(first)).link);
+    assert.equal((await job(first)).link, (await job(second)).link);
+    // It can't be linked twice.
+    await page.locator("#s0-copy").click();
+    await dialog.getByLabel("Keep them in sync").check();
+    assert.equal(await dialog.getByLabel("Northwind").count(), 0);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    // Text follows, and what is hidden doesn't, whichever is edited.
+    const tab = await page.context().newPage();
+    await tab.goto(site + first);
+    await rendered(tab);
+    await tab.locator("#s0-e0-r0-b1").hover();
+    await tab.locator("#s0-e0-r0-b1-hide").click();
+    await page.locator("#s0-e0-company").fill("Renamed Ltd");
+    await page.locator("#s0-e0-r0-b1").fill("Cut costs in half.");
+    await tab.waitForFunction(() => document.querySelector("#s0-e0-r0-b1")?.value === "Cut costs in half.");
+    assert.equal(await tab.locator("#s0-e0-company").inputValue(), "Renamed Ltd");
+    assert.equal(await tab.locator(".notice").count(), 0);
+    assert.deepEqual((await job(first)).roles[0].hidden_bullets, [1]);
+    assert.equal((await job(second)).roles[0].hidden_bullets, undefined);
+    await page.locator("#s0-e0-fold").evaluate((el) => el.scrollIntoView());
+    await page.screenshot({ path: join(shots, "linked.png") });
+    // Undoing in one undoes it in both, and what was hidden still is.
+    await page.locator("#s0-e0-r0-b1").focus();
+    await page.locator("#s0-e0-r0-b1").locator("..").getByRole("button", { name: "Remove bullet" }).click();
+    await tab.waitForFunction(() => document.querySelector("#s0-e0-r0-b1")?.value.startsWith("Introduced"));
+    assert.equal((await job(first)).roles[0].hidden_bullets, undefined);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await tab.waitForFunction(() => document.querySelector("#s0-e0-r0-b1")?.value === "Cut costs in half.");
+    assert.deepEqual((await job(first)).roles[0].hidden_bullets, [1]);
+    // Undoing something else in the other tab leaves the new text alone.
+    await tab.getByRole("button", { name: "Undo" }).click();
+    await tab.locator("#s0-e0-r0-b1-hide", { hasText: "Hide" }).waitFor();
+    assert.equal((await job(second)).company, "Renamed Ltd");
+    assert.equal((await job(first)).company, "Renamed Ltd");
+    // Both tabs agree, so neither warned about the other.
+    for (const p of [page, tab]) assert.equal(await p.locator(".notice").count(), 0);
+    await tab.close();
+
+    // Files don't mention links.
+    const path = await download(page, () => file(page, "Save as a Cavy file"));
+    assert.doesNotMatch(readFileSync(path, "utf8"), /"link"/);
+
+    // A CV that was deleted for a while catches up when it is put back.
+    await toDocuments(page);
+    await more(page, "My CV", "Delete");
+    await openDocument(page, "My CV 2");
+    assert.equal(await page.getByText("Linked with").count(), 0);
+    await page.locator("#s0-e0-company").fill("Changed while away");
+    await page.locator("#notice-action").click();
+    await page.waitForFunction((h) => localStorage.getItem("cavy.doc." + h.slice(6)), first);
+    assert.equal((await job(first)).company, "Changed while away");
+
+    // Not during a download, which WebKit would report as an error.
+    await rendered(page);
+    await page.reload();
+    await page.locator("#s0-e0-unlink").click();
+    await page.getByText("Linked with").waitFor({ state: "detached" });
+    await page.locator("#s0-e0-company").fill("On its own");
+    assert.equal((await job(first)).company, "Changed while away");
+    // Undo that, and the job is the same again.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText("Linked with “My CV”.").waitFor();
+    // Two that are already the same can be linked where they are.
+    await page.locator("#s0-e0-unlink").click();
+    await page.locator("#s0-copy").click();
+    await dialog.getByLabel("Keep them in sync").check();
+    await dialog.getByLabel("Changed while away").check();
+    await dialog.getByText("Already in this CV").waitFor();
+    await dialog.getByRole("button", { name: "Link 1" }).click();
+    await page.getByText("Linked with “My CV”.").waitFor();
+    assert.equal((await stored(second)).sections[0].employers.length, 1);
+  },
+
   async "a share link opens read-only and can be copied"() {
     const page = await open();
     await choose(page, "Start from the example");
@@ -660,8 +757,11 @@ const tests = {
     await other.goto(page.url());
     await other.locator("#name").fill("Ada Example");
     await page.waitForFunction(() => document.querySelector("#name")?.value === "Ada Example");
-    await page.getByText("changed in another tab").waitFor();
+    // Shared details reach both, so there is nothing to lose yet.
+    assert.equal(await page.locator(".notice").count(), 0);
     await other.locator("#profile").fill("Hello");
+    await page.getByText("changed in another tab").waitFor();
+    assert.equal(await page.locator("#profile").inputValue(), "");
     await page.getByRole("button", { name: "Load the latest" }).click();
     await page.waitForFunction(() => document.querySelector("#profile")?.value === "Hello");
   },

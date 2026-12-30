@@ -35,7 +35,10 @@ pub fn pack(cv: &Cv) -> Vec<u8> {
 pub fn unpack(bytes: &[u8]) -> Result<Cv, ShareError> {
     let json = decompress_to_vec_with_limit(bytes, MAX_JSON).map_err(|_| ShareError::Broken)?;
     let json = String::from_utf8(json).map_err(|_| ShareError::Broken)?;
-    Cv::from_json(&json).map_err(ShareError::Load)
+    let mut cv = Cv::from_json(&json).map_err(ShareError::Load)?;
+    // Only this browser's own CVs can be linked.
+    crate::links::unlink_all(&mut cv);
+    Ok(cv)
 }
 
 /// An encrypted CV, and what is needed besides the password to read it.

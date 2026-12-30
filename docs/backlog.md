@@ -80,11 +80,11 @@ template.
 - [ ] Open the Word export by hand in Word, Google Docs and Pages
 - [x] Copy jobs, items and sections from another CV
 - [x] Collapse or expand every section at once
-- [ ] Linked items: change a job in one CV and it changes in the others (see the design)
-  - [ ] "Keep in sync" beside "Copy" in the dialog, with copy as the default
-  - [ ] A label saying how many CVs share an item, and a way to unlink it
+- [x] Linked items: change a job in one CV and it changes in the others (see the design)
+  - [x] "Keep them in sync" in the copying dialog, with copy as the default
+  - [x] A label saying which CVs share an item, and a way to unlink it
   - [x] Hide single bullets in one CV, so that each can pick from the same job
-  - [ ] Undo, backups, deleting, and the same item open in two tabs
+  - [x] Undo, backups, deleting, and the same item open in two tabs
 - [x] Measure what Harper would cost (see the design)
 - [ ] Spelling and grammar checking with Harper: off until asked for, on prose only,
       with the filter in the design, British English and a personal dictionary

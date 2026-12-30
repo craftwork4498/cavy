@@ -3,7 +3,11 @@
 //! Each has its own localStorage entry, and there is no separate index to fall
 //! out of step, or for two tabs to overwrite.
 
+use std::collections::HashMap;
+
+use cavy_core::copy::Piece;
 use cavy_core::library::unique_title;
+use cavy_core::links::{self, Forgotten};
 use cavy_core::{Backup, Content, Cv, Details, Doc, Document};
 use leptos::prelude::window;
 
@@ -50,10 +54,67 @@ pub fn open(id: &str) -> Option<Document> {
     Some(document)
 }
 
-/// The titles and contents of the CVs other than this one, last edited first.
-pub fn other_cvs(id: &str) -> Vec<(String, Cv)> {
-    let others = list().into_iter().filter(|i| i.id != id).filter_map(|i| i.document);
-    others.filter_map(|d| if let Content::Cv(cv) = d.content { Some((d.title, cv)) } else { None }).collect()
+#[derive(Clone)]
+pub struct OtherCv {
+    pub id: String,
+    pub title: String,
+    pub cv: Cv,
+}
+
+/// The CVs other than this one, last edited first.
+pub fn other_cvs(id: &str) -> Vec<OtherCv> {
+    let read = |i: Item| match i.document? {
+        Document { title, content: Content::Cv(cv), .. } => Some(OtherCv { id: i.id, title, cv }),
+        _ => None,
+    };
+    list().into_iter().filter(|i| i.id != id).filter_map(read).collect()
+}
+
+/// Change a CV that isn't open here. The date it was edited stays, because that
+/// is about what its owner did to it. Returns false if there was no room.
+fn edit_cv(id: &str, f: impl FnOnce(&mut Cv) -> bool) -> bool {
+    let Some(mut d) = load(&key(id)).and_then(|raw| Document::from_json(&raw).ok()) else { return true };
+    !d.content.as_cv().is_some_and(f) || put(id, &d)
+}
+
+/// Hidden parts to remember, by document and link.
+pub type Memory = HashMap<(String, String), Forgotten>;
+
+/// Carry an edit of a linked item to the other CVs that have it.
+pub fn push(from: &str, link: &str, to: &Piece, memory: &mut Memory) -> bool {
+    let has = |o: &OtherCv| links::linked(&o.cv).contains_key(link);
+    other_cvs(from).iter().filter(|o| has(o)).fold(true, |saved, o| {
+        let forgotten = memory.entry((o.id.clone(), link.to_owned())).or_default();
+        edit_cv(&o.id, |cv| links::follow(cv, link, to, forgotten)) && saved
+    })
+}
+
+/// Bring linked items up to date with the other CVs, after a time without them.
+pub fn pull(id: &str, cv: &mut Cv, wanted: impl Fn(&str) -> bool) {
+    let others = other_cvs(id);
+    for link in links::linked(cv).into_keys().filter(|l| wanted(l)) {
+        if let Some(piece) = others.iter().find_map(|o| links::linked(&o.cv).remove(&link)) {
+            links::follow(cv, &link, &piece, &mut Forgotten::default());
+        }
+    }
+}
+
+/// Link an item in another CV, joining any items it was already linked with.
+pub fn join(id: &str, piece: &Piece, link: &str) {
+    edit_cv(id, |cv| {
+        let Some((spot, _)) = links::find(cv, piece) else { return false };
+        links::set_link(cv, spot, Some(link.to_owned()));
+        true
+    });
+    if let Some(old) = piece.link().filter(|old| *old != link) {
+        for other in list() {
+            edit_cv(&other.id, |cv| links::rename(cv, old, link));
+        }
+    }
+}
+
+pub fn new_id() -> String {
+    format!("{:x}{:04x}", now_ms() as u64, (js_sys::Math::random() * 65536.0) as u32)
 }
 
 pub fn put(id: &str, document: &Document) -> bool {
@@ -63,7 +124,7 @@ pub fn put(id: &str, document: &Document) -> bool {
 /// Add a document under a free title, and return its id.
 pub fn add(title: &str, content: Content) -> Option<String> {
     let taken: Vec<String> = list().into_iter().filter_map(|i| Some(i.document?.title)).collect();
-    let id = format!("{:x}{:04x}", now_ms() as u64, (js_sys::Math::random() * 65536.0) as u32);
+    let id = new_id();
     put(&id, &Document::new(unique_title(title, &taken), now_ms(), content)).then_some(id)
 }
 
@@ -76,6 +137,10 @@ pub fn remove(id: &str) -> Option<String> {
 
 pub fn restore(id: &str, raw: &str) -> bool {
     save(&key(id), raw)
+        && edit_cv(id, |cv| {
+            pull(id, cv, |_| true);
+            true
+        })
 }
 
 /// The shared details, once someone has entered some.
@@ -102,6 +167,9 @@ pub fn with_details<D: Doc>(mut doc: D) -> D {
 /// Add a document from a file. It keeps its own details if they differ from the
 /// shared ones; the first file opened in a new browser provides them.
 pub fn import(title: &str, mut content: Content) -> Option<String> {
+    if let Some(cv) = content.as_cv() {
+        links::unlink_all(cv);
+    }
     match details() {
         Some(shared) => content.set_own_details(shared != content.details()),
         None => save_details(&content.details()),
@@ -116,11 +184,14 @@ pub fn backup() -> Backup {
 
 /// Add everything in a backup that isn't already here. Returns how many were
 /// added, or nothing if the browser ran out of space.
-pub fn restore_backup(backup: Backup) -> Option<usize> {
+pub fn restore_backup(mut backup: Backup) -> Option<usize> {
     let mine: Vec<Document> = list().into_iter().filter_map(|i| open(&i.id)).collect();
     if details().is_none() {
         save_details(&backup.details);
     }
+    let here: Vec<Cv> = other_cvs("").into_iter().map(|o| o.cv).collect();
+    let mut cvs: Vec<&mut Cv> = backup.documents.iter_mut().filter_map(|d| d.content.as_cv()).collect();
+    links::separate(&here, &mut cvs, new_id);
     let shared = details();
     let mut added = 0;
     for mut document in backup.documents {

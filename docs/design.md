@@ -233,15 +233,32 @@ whole sections. `copy.rs` in `cavy-core` decides what to offer and where it goes
 - Copies fill empty boxes first, so a new CV isn't left with a blank job.
 - The buttons appear only when there is another CV.
 
-Copies are separate. Linked items are planned, and would work like this:
+Copies are separate, unless "Keep them in sync" is ticked. Copying is the default,
+because a link can quietly change a CV that has already been sent.
+
+### Linked items
+
+A linked job or dated item reads the same in every CV that has it. `links.rs` in
+`cavy-core` does the work.
 
 - Whole employers and dated items can be linked, but not single roles, which lose
   their company, or sections, which vary most between CVs.
-- Each CV keeps a full copy beside an optional link id. So exports and share links
-  don't change, and deleting one CV can't break another.
-- Order and what is hidden stay with each CV, including single bullets. Without that,
-  tailoring a CV would mean unlinking it.
-- Copying stays the default, because a link can quietly change a CV already sent.
+- Each CV keeps a full copy beside an optional `link` id. So exports don't change, and
+  deleting one CV can't break another. There is no master copy.
+- An edit is saved to the other CVs as it is made. Their "edited" dates stay.
+- Where an item is and what is hidden stay with each CV. Without that, tailoring a CV
+  would mean unlinking it.
+- Bullets have no ids. The two versions are compared, and as edits arrive one at a time,
+  whatever doesn't match exactly is what was edited. If an edit removes a bullet that
+  another CV hides, it is remembered until the page is closed, so undo hides it again.
+- A new bullet is shown in every CV.
+- Items that were already the same can be linked where they are.
+- A CV open in another tab follows without a warning. Its undo steps don't bring back
+  text that was changed elsewhere since.
+- A deleted CV catches up when it is put back. A backup keeps its own text: where
+  that differs from what is here, its items get new links.
+- Links never leave the browser, except in a backup. Files, share links and the
+  zip leave them out, and any in a file or share link that is opened are dropped.
 
 ### Text formatting
 

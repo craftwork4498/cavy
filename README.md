@@ -15,6 +15,7 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
   preview is the same document as the PDF. Click any part of it to edit that part.
 - **Several CVs.** Tailor one to each job. They share your name and contact
   details, unless you give one its own, and you can copy jobs or sections between them.
+  Linked jobs stay the same in each, while you choose which bullets to show.
 - **Cover letters.** They match your CV and start with prompts to replace. Cavy
   tells you if any are left.
 - **Save and reopen.** Save a document as a file, or back up everything at once.

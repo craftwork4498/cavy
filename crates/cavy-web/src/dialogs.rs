@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use cavy_core::copy::{self, Place};
-use cavy_core::{Body, share};
+use cavy_core::copy::{self, Piece, Place};
+use cavy_core::{Cv, share};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
@@ -170,83 +170,112 @@ pub fn share_dialog(store: Store, open: RwSignal<bool>) -> impl IntoView {
     modal("Share your CV", move || open.set(false), body)
 }
 
-/// Choose jobs, items or sections from the other CVs to copy to a place in this one.
+/// Choose jobs, items or sections from the other CVs to copy to a place in this
+/// one, or to link with it.
 pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) -> impl IntoView {
-    let (names, others): (Vec<_>, Vec<_>) = store.other_cvs().into_iter().unzip();
-    let offers = store.doc.with_untracked(|cv| copy::offer(cv, place, &others));
-    let nothing = offers.iter().all(Vec::is_empty);
-    // By their order on the screen, which is also the order they are copied in.
-    let pieces = StoredValue::new(offers.concat());
-    let chosen = RwSignal::new(vec![false; pieces.with_value(Vec::len)]);
+    let others = store.other_cvs();
+    let cvs: Vec<Cv> = others.iter().map(|o| o.cv.clone()).collect();
+    let (copies, links) = store.doc.with_untracked(|cv| {
+        let copies = copy::offer(cv, place, &cvs).into_iter().map(|o| o.into_iter().map(|p| (p, false)).collect());
+        (copies.collect::<Vec<Vec<_>>>(), copy::offer_links(cv, place, &cvs))
+    });
+    let can_link = links.iter().any(|l| !l.is_empty());
+    let linking = RwSignal::new(false);
+    // By their order on the screen, which is also the order they are added in.
+    let flat = |offers: &[Vec<(Piece, bool)>]| -> Vec<(String, Piece)> {
+        let from = others.iter().zip(offers);
+        from.flat_map(|(o, offer)| offer.iter().map(|(p, _)| (o.id.clone(), p.clone()))).collect()
+    };
+    let pieces = StoredValue::new([flat(&copies), flat(&links)]);
+    let chosen = RwSignal::new(vec![false; copies.iter().map(Vec::len).sum()]);
     let count = Memo::new(move |_| chosen.with(|c| c.iter().filter(|c| **c).count()));
 
-    let mut n = 0;
-    let groups: Vec<_> = names
-        .into_iter()
-        .zip(offers)
-        .filter(|(_, offer)| !offer.is_empty())
-        .map(|(name, offer)| {
-            let rows: Vec<_> = offer
-                .into_iter()
-                .map(|piece| {
-                    let i = n;
-                    n += 1;
-                    view! {
-                        <label class="pick">
-                            <input type="checkbox" on:change=move |e| {
-                                let on = event_target_checked(&e);
-                                chosen.update(|c| c[i] = on);
-                            } />
-                            <span><strong>{piece.title()}</strong><span class="hint">{piece.summary()}</span></span>
-                        </label>
-                    }
-                })
-                .collect();
-            view! { <fieldset><legend>{title_or(&name, cavy_core::Cv::UNTITLED)}</legend>{rows}</fieldset> }
-        })
-        .collect();
+    let list = move || {
+        let offers = if linking.get() { &links } else { &copies };
+        let mut n = 0;
+        let groups: Vec<_> = others
+            .iter()
+            .zip(offers)
+            .filter(|(_, offer)| !offer.is_empty())
+            .map(|(other, offer)| {
+                let rows: Vec<_> = offer
+                    .iter()
+                    .map(|(piece, here)| {
+                        let i = n;
+                        n += 1;
+                        let summary = piece.summary();
+                        view! {
+                            <label class="pick">
+                                <input type="checkbox" on:change=move |e| {
+                                    let on = event_target_checked(&e);
+                                    chosen.update(|c| c[i] = on);
+                                } />
+                                <span>
+                                    <strong>{piece.title()}</strong>
+                                    <span class="hint">{if *here { format!("Already in this CV · {summary}") } else { summary }}</span>
+                                </span>
+                            </label>
+                        }
+                    })
+                    .collect();
+                view! { <fieldset><legend>{title_or(&other.title, Cv::UNTITLED)}</legend>{rows}</fieldset> }
+            })
+            .collect();
+        if groups.is_empty() {
+            view! { <p>"Your other CVs have nothing to copy here that this one doesn't already have."</p> }.into_any()
+        } else {
+            view! { <div class="picks">{groups}</div> }.into_any()
+        }
+    };
 
-    let paste = move |_| {
-        let picked = pieces.with_value(|p| {
-            chosen.with_untracked(|c| p.iter().zip(c).filter(|(_, c)| **c).map(|(p, _)| p.clone()).collect::<Vec<_>>())
+    let add = move |_| {
+        let picked: Vec<_> = pieces.with_value(|p| {
+            let p = &p[usize::from(linking.get_untracked())];
+            chosen.with_untracked(|c| p.iter().zip(c).filter(|(_, c)| **c).map(|(p, _)| p.clone()).collect())
         });
+        let linking = linking.get_untracked();
         open.set(None);
+        if linking {
+            return store.link(place, picked);
+        }
         // Try it on a copy first, to know what to focus.
         let mut cv = store.doc.get_untracked();
-        let Some(first) = copy::paste(&mut cv, place, picked) else { return };
+        let Some(first) = copy::paste(&mut cv, place, picked.into_iter().map(|(_, p)| p).collect()) else { return };
         let focus = match place {
             Place::Sections => format!("s{first}-title"),
-            Place::Section(i) => match cv.sections[i].body {
-                Body::Employment { .. } => format!("s{i}-e{first}-company"),
-                Body::Skills { .. } => format!("s{i}-k{first}"),
-                _ => format!("s{i}-e{first}-title"),
-            },
+            Place::Section(i) => cv.sections[i].body.field(i, first),
         };
         store.change(Some(focus.into()), |doc| *doc = cv);
     };
-    let body = if nothing {
-        view! {
-            <p>"Your other CVs have nothing to copy here that this one doesn't already have."</p>
-            <div class="row end">
-                <button type="button" class="subtle" on:click=move |_| open.set(None)>"Close"</button>
-            </div>
-        }
-        .into_any()
-    } else {
-        view! {
-            <p class="hint">"These are separate copies, so changing one won't change the other. Anything this CV already has is left out."</p>
-            <div class="picks">{groups}</div>
-            <div class="row end">
-                <button type="button" class="subtle" on:click=move |_| open.set(None)>"Cancel"</button>
-                <button type="button" class="primary" disabled=move || count.get() == 0 on:click=paste>
-                    {move || match count.get() {
-                        0 => "Copy".into(),
-                        n => format!("Copy {n}"),
-                    }}
-                </button>
-            </div>
-        }
-        .into_any()
+    let body = view! {
+        {can_link.then(|| view! {
+            <label class="check">
+                <input type="checkbox" id="keep-in-sync" aria-describedby="copy-hint" on:change=move |e| {
+                    let on = event_target_checked(&e);
+                    chosen.set(vec![false; pieces.with_value(|p| p[usize::from(on)].len())]);
+                    linking.set(on);
+                } />
+                "Keep them in sync"
+            </label>
+        })}
+        <p class="hint" id="copy-hint">{move || if linking.get() {
+            "Changing one will change it in every CV it is linked with. Each CV still chooses which roles and bullets to show."
+        } else {
+            "These are separate copies, so changing one won't change the other. Anything this CV already has is left out."
+        }}</p>
+        {list}
+        <div class="row end">
+            <button type="button" class="subtle" on:click=move |_| open.set(None)>"Cancel"</button>
+            <button type="button" class="primary" disabled=move || count.get() == 0 on:click=add>
+                {move || {
+                    let action = if linking.get() { "Link" } else { "Copy" };
+                    match count.get() {
+                        0 => action.into(),
+                        n => format!("{action} {n}"),
+                    }
+                }}
+            </button>
+        </div>
     };
     modal("Copy from another CV", move || open.set(None), body)
 }

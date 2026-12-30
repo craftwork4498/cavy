@@ -1,10 +1,15 @@
 //! The editing form.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use cavy_core::copy::Place;
 use cavy_core::*;
 use leptos::prelude::*;
 
 use crate::dialogs::copy_dialog;
+use crate::documents::title_or;
+use crate::editor::Editable;
 use crate::fields::*;
 use crate::library;
 use crate::store::{At, Store};
@@ -21,6 +26,61 @@ pub fn form(store: Store) -> impl IntoView {
         <For each=move || [store.shape.get()] key=|n| *n children=move |_| contents(store, copying_to) />
         {move || copying.get().map(|place| copy_dialog(store, place, copying))}
     }
+}
+
+/// What the cards need to know about the other CVs.
+#[derive(Clone)]
+struct Others {
+    copying: Copying,
+    /// The CVs that share each linked item.
+    linked: Arc<BTreeMap<String, Vec<String>>>,
+}
+
+impl Others {
+    fn new(store: Store, copying: Copying) -> Others {
+        let mut linked = store.doc.with_untracked(links::linked).into_keys().map(|l| (l, vec![])).collect();
+        let fill = |all: &mut BTreeMap<String, Vec<String>>| {
+            for other in store.other_cvs() {
+                for link in links::linked(&other.cv).keys() {
+                    if let Some(titles) = all.get_mut(link) {
+                        titles.push(title_or(&other.title, Cv::UNTITLED));
+                    }
+                }
+            }
+        };
+        // Reading them all takes a moment, so only when there is something to find.
+        if !BTreeMap::is_empty(&linked) {
+            fill(&mut linked);
+        }
+        linked.retain(|_, titles| !titles.is_empty());
+        Others { copying, linked: Arc::new(linked) }
+    }
+
+    fn sharing(&self, link: &Option<String>) -> Option<&Vec<String>> {
+        self.linked.get(link.as_ref()?)
+    }
+}
+
+/// Says which other CVs an edit here will change, and offers to stop that.
+fn link_note(store: Store, id: &str, titles: Option<&Vec<String>>, link: At<Option<String>>) -> impl IntoView + use<> {
+    let names = titles.map(|t| match &t[..] {
+        [a] => format!("“{a}”"),
+        [a, b] => format!("“{a}” and “{b}”"),
+        [a, b, c] => format!("“{a}”, “{b}” and “{c}”"),
+        [a, b, rest @ ..] => format!("“{a}”, “{b}” and {} others", rest.len()),
+        [] => String::new(),
+    });
+    let (unlink_id, focus) = (format!("{id}-unlink"), format!("{id}-fold"));
+    names.map(|names| {
+        view! {
+            <p class="hint">
+                {format!("Linked with {names}. Changes here appear there too, except for what you hide. ")}
+                <button type="button" class="link" id=unlink_id on:click=move |_| {
+                    store.change(Some(focus.clone().into()), |cv| if let Some(l) = link(cv) { *l = None });
+                }>"Unlink"</button>
+            </p>
+        }
+    })
 }
 
 /// Opens the dialog for copying to a place in this CV, if there is anywhere to
@@ -55,6 +115,7 @@ fn sections_head(store: Store, sections: &[Section]) -> impl IntoView + use<> {
 }
 
 fn contents(store: Store, copying: Copying) -> impl IntoView {
+    let others = Others::new(store, copying);
     let cv = store.doc.get_untracked();
     let sections = at(|cv: &mut Cv| Some(&mut cv.sections));
     let len = cv.sections.len();
@@ -62,7 +123,7 @@ fn contents(store: Store, copying: Copying) -> impl IntoView {
             <form autocomplete="off" on:submit=|e| e.prevent_default()>
                 {details(store, &cv)}
                 {sections_head(store, &cv.sections)}
-                {cv.sections.into_iter().enumerate().map(|(i, s)| section(store, copying, i, len, s, sections.clone())).collect_view()}
+                {cv.sections.into_iter().enumerate().map(|(i, s)| section(store, others.clone(), i, len, s, sections.clone())).collect_view()}
                 <div class="card add-section">
                     <h2>"Add a section"</h2>
                     <div class="row">
@@ -201,6 +262,7 @@ struct Shell<T> {
     list: At<Vec<T>>,
     collapsed: bool,
     hidden: bool,
+    linked: bool,
     summary: String,
     fold: At<bool>,
     hide: At<bool>,
@@ -213,7 +275,7 @@ fn shell<T: Send + Sync + 'static>(
     options: impl IntoView + 'static,
     body: impl IntoView + 'static,
 ) -> impl IntoView {
-    let Shell { id, list_id, what, index, len, list, collapsed, hidden, summary, fold, hide } = s;
+    let Shell { id, list_id, what, index, len, list, collapsed, hidden, linked, summary, fold, hide } = s;
     let (over, drop) = drop_target(store, list_id.clone(), index, list.clone());
     let fold_id = format!("{id}-fold");
     let hide_id = format!("{id}-hide");
@@ -238,6 +300,7 @@ fn shell<T: Send + Sync + 'static>(
                     on:click=move |_| store.fold(fold_focus.clone(), |cv| if let Some(c) = fold(cv) { *c = !*c })
                 >{if collapsed { "▸" } else { "▾" }}</button>
                 <div class="card-title">{title}</div>
+                {linked.then(|| view! { <span class="badge">"Linked"</span> })}
                 {hidden.then(|| view! { <span class="badge">"Hidden"</span> })}
                 <button type="button" class="icon" id=hide_id aria-pressed=hidden.to_string()
                     title=if hidden { "Show in the CV" } else { "Hide from the CV, but keep it here" }
@@ -250,8 +313,9 @@ fn shell<T: Send + Sync + 'static>(
     }
 }
 
-fn section(store: Store, copying: Copying, i: usize, len: usize, s: Section, list: At<Vec<Section>>) -> impl IntoView {
+fn section(store: Store, others: Others, i: usize, len: usize, s: Section, list: At<Vec<Section>>) -> impl IntoView {
     let id = format!("s{i}");
+    let copying = others.copying;
     let page_break = s.page_break;
     let title = {
         let field = format!("{id}-title");
@@ -283,7 +347,7 @@ fn section(store: Store, copying: Copying, i: usize, len: usize, s: Section, lis
             });
             let len = employers.len();
             view! {
-                {employers.into_iter().enumerate().map(|(j, e)| employer(store, format!("s{i}"), j, len, e, list.clone())).collect_view()}
+                {employers.into_iter().enumerate().map(|(j, e)| employer(store, &others, format!("s{i}"), j, len, e, list.clone())).collect_view()}
                 <div>
                     {add(store, "+ Employer", format!("s{i}-e{len}-company"), list, Employer::blank)}
                     {copy_button(copying, Place::Section(i), "add")}
@@ -298,7 +362,7 @@ fn section(store: Store, copying: Copying, i: usize, len: usize, s: Section, lis
             });
             let len = entries.len();
             view! {
-                {entries.into_iter().enumerate().map(|(j, e)| entry(store, format!("s{i}"), j, len, e, list.clone())).collect_view()}
+                {entries.into_iter().enumerate().map(|(j, e)| entry(store, &others, format!("s{i}"), j, len, e, list.clone())).collect_view()}
                 <div>
                     {add(store, "+ Item", format!("s{i}-e{len}-title"), list, Entry::default)}
                     {copy_button(copying, Place::Section(i), "add")}
@@ -366,6 +430,7 @@ fn section(store: Store, copying: Copying, i: usize, len: usize, s: Section, lis
             list,
             collapsed: s.collapsed,
             hidden: s.hidden,
+            linked: false,
             summary: s.title,
             fold: at(move |cv: &mut Cv| Some(&mut cv.sections.get_mut(i)?.collapsed)),
             hide: at(move |cv: &mut Cv| Some(&mut cv.sections.get_mut(i)?.hidden)),
@@ -387,12 +452,22 @@ fn name_or(name: &str, fallback: &'static str) -> String {
     if name.trim().is_empty() { fallback.into() } else { name.into() }
 }
 
-fn employer(store: Store, parent: String, j: usize, len: usize, e: Employer, list: At<Vec<Employer>>) -> impl IntoView {
+fn employer(
+    store: Store,
+    others: &Others,
+    parent: String,
+    j: usize,
+    len: usize,
+    e: Employer,
+    list: At<Vec<Employer>>,
+) -> impl IntoView + use<> {
+    let sharing = others.sharing(&e.link);
     let id = format!("{parent}-e{j}");
     let roles = part(&list, j, |e| &mut e.roles);
     let role_count = e.roles.len();
     let summary = name_or(&e.company, "New employer");
     let body = view! {
+        {link_note(store, &id, sharing, part(&list, j, |e| &mut e.link))}
         {text(store, format!("{id}-company"), "Company", "", e.company, part(&list, j, |e| &mut e.company))}
         {e.roles.into_iter().enumerate().map(|(k, r)| role(store, format!("{id}-r{k}"), k, role_count, r, roles.clone())).collect_view()}
         <div>
@@ -419,6 +494,7 @@ fn employer(store: Store, parent: String, j: usize, len: usize, e: Employer, lis
             list,
             collapsed: e.collapsed,
             hidden: e.hidden,
+            linked: sharing.is_some(),
             summary: summary.clone(),
         },
         view! { <h3>{summary}</h3> },
@@ -457,10 +533,20 @@ fn role(store: Store, id: String, k: usize, len: usize, r: Role, list: At<Vec<Ro
     }
 }
 
-fn entry(store: Store, parent: String, j: usize, len: usize, e: Entry, list: At<Vec<Entry>>) -> impl IntoView {
+fn entry(
+    store: Store,
+    others: &Others,
+    parent: String,
+    j: usize,
+    len: usize,
+    e: Entry,
+    list: At<Vec<Entry>>,
+) -> impl IntoView + use<> {
+    let sharing = others.sharing(&e.link);
     let id = format!("{parent}-e{j}");
     let summary = name_or(&e.title, "New item");
     let body = view! {
+        {link_note(store, &id, sharing, part(&list, j, |e| &mut e.link))}
         <div class="row">
             {text(store, format!("{id}-title"), "Title", "Degree, project, paper…", e.title, part(&list, j, |e| &mut e.title))}
             {text(store, format!("{id}-org"), "Organisation", "", e.organisation, part(&list, j, |e| &mut e.organisation))}
@@ -485,6 +571,7 @@ fn entry(store: Store, parent: String, j: usize, len: usize, e: Entry, list: At<
             list,
             collapsed: e.collapsed,
             hidden: e.hidden,
+            linked: sharing.is_some(),
             summary: summary.clone(),
         },
         view! { <h3>{summary}</h3> },

@@ -59,6 +59,11 @@ impl Content {
         either!(self, d => d.set_own_details(own))
     }
 
+    /// This document, if it is a CV.
+    pub fn as_cv(&mut self) -> Option<&mut Cv> {
+        either!(self, d => d.as_cv())
+    }
+
     pub fn to_json_pretty(&self) -> String {
         either!(self, d => d.to_json_pretty())
     }

@@ -174,7 +174,7 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
     let storage = window_event_listener(leptos::ev::storage, move |e| {
         if e.key().as_deref() == Some(library::DETAILS) {
             store.details_changed_elsewhere();
-        } else if e.key().as_ref() == Some(&key) {
+        } else if e.key().as_ref() == Some(&key) && !store.linked_items_changed_elsewhere() {
             let text =
                 "This document was changed in another tab. If you carry on here, those changes will be lost.".into();
             app.notice.set(Some(Notice { text, action: Some(Action::Reload) }));

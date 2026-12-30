@@ -19,7 +19,7 @@ It is not a release, but version 1 of the file and link formats is frozen.
 
 | Path | What |
 |------|------|
-| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), copying between CVs (`copy.rs`), share codec, zip. No browser code |
+| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
 | `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `follow.rs` links the form and the preview |
@@ -87,6 +87,8 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
   they are saved.
 - **People have data in their browsers now.** Migrate stored entries, as
   `library::migrate` does, rather than changing them.
+- **Linked items have a copy in each CV.** Change other CVs only through `library.rs`, and
+  keep anything a CV decides for itself, such as what is hidden, out of `plain()`.
 - **The preview must survive half-filled forms.** Test new fields left empty.
 - **Changing `crypto.rs` or the layout in `share.rs` breaks existing links.** Add a
   new link version instead.

@@ -106,6 +106,10 @@ pub struct Employer {
     /// Newest first.
     #[serde(default)]
     pub roles: Vec<Role>,
+    /// The same as in other CVs that have this item too. Never leaves the browser,
+    /// except in a backup. See `links.rs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     #[serde(skip)]
     pub collapsed: bool,
 }
@@ -216,6 +220,9 @@ pub struct Entry {
     pub hidden: bool,
     #[serde(flatten)]
     pub bullets: Bullets,
+    /// As for employers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     #[serde(skip)]
     pub collapsed: bool,
 }
@@ -326,6 +333,7 @@ impl Cv {
     /// email addresses and phone numbers.
     pub fn for_sharing(&self, private_contact: bool) -> Cv {
         let mut cv = self.clone();
+        crate::links::unlink_all(&mut cv);
         cv.contact.retain(|c| private_contact || !is_private_contact(c));
         cv.sections.retain(|s| !s.hidden);
         for section in &mut cv.sections {
@@ -356,6 +364,11 @@ pub trait Doc: Clone + PartialEq + Serialize + Send + Sync + 'static {
     fn own_details(&self) -> bool;
     fn set_own_details(&mut self, own: bool);
     fn into_content(self) -> Content;
+
+    /// This document, if it is a CV.
+    fn as_cv(&mut self) -> Option<&mut Cv> {
+        None
+    }
 
     /// The Typst project. `today` is the date to put on a letter without one.
     fn typst_files(&self, today: &str) -> Vec<File>;
@@ -402,6 +415,16 @@ impl Doc for Cv {
         Content::Cv(self)
     }
 
+    fn as_cv(&mut self) -> Option<&mut Cv> {
+        Some(self)
+    }
+
+    fn to_json_pretty(&self) -> String {
+        let mut cv = self.clone();
+        crate::links::unlink_all(&mut cv);
+        serde_json::to_string_pretty(&cv).expect("a document always serialises") + "\n"
+    }
+
     fn typst_files(&self, _: &str) -> Vec<File> {
         crate::typst::files(self)
     }
@@ -421,7 +444,18 @@ impl Employer {
     }
 }
 
+impl Bullets {
+    fn plain(&self) -> Bullets {
+        self.iter().map(|b| b.text.as_str()).collect()
+    }
+}
+
 impl Role {
+    /// What it says, whatever is hidden.
+    pub(crate) fn plain(&self) -> Role {
+        Role { hidden: false, bullets: self.bullets.plain(), ..self.clone() }
+    }
+
     pub fn blank() -> Role {
         Role { until: PRESENT.into(), bullets: Bullets(vec![Bullet::default()]), ..Default::default() }
     }
@@ -441,6 +475,14 @@ impl Role {
 }
 
 impl Employer {
+    pub(crate) fn plain(&self) -> Employer {
+        Employer {
+            company: self.company.clone(),
+            roles: self.roles.iter().map(Role::plain).collect(),
+            ..Default::default()
+        }
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.company.trim().is_empty() && self.roles.iter().all(Role::is_empty)
     }
@@ -449,6 +491,18 @@ impl Employer {
 impl Skill {
     pub(crate) fn is_empty(&self) -> bool {
         self.label.trim().is_empty() && self.items.trim().is_empty()
+    }
+}
+
+impl Body {
+    /// The id in the form of the first field of item `j`, in section `i`.
+    pub fn field(&self, i: usize, j: usize) -> String {
+        match self {
+            Body::Employment { .. } => format!("s{i}-e{j}-company"),
+            Body::Entries { .. } => format!("s{i}-e{j}-title"),
+            Body::Skills { .. } => format!("s{i}-k{j}"),
+            Body::Text { .. } => format!("s{i}-text"),
+        }
     }
 }
 
@@ -481,6 +535,10 @@ impl Section {
 }
 
 impl Entry {
+    pub(crate) fn plain(&self) -> Entry {
+        Entry { hidden: false, collapsed: false, link: None, bullets: self.bullets.plain(), ..self.clone() }
+    }
+
     fn fields(&self) -> [&String; 5] {
         [&self.title, &self.organisation, &self.from, &self.until, &self.note]
     }
