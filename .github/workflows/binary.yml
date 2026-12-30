@@ -1,0 +1,118 @@
+# Build `cavy` for one kind of computer, and attach it to a release if asked to.
+# Called by binaries.yml, once for each.
+#
+# No build cache, for the same reason as release.yml: these are what users
+# download.
+name: Binary
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
+      os:
+        description: "The runner to build on"
+        required: true
+        type: string
+      cross:
+        description: "The runner can't run what it builds"
+        required: false
+        type: boolean
+        default: false
+      ref:
+        required: true
+        type: string
+      upload:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  # Smaller downloads; local release builds keep their symbols.
+  CARGO_PROFILE_RELEASE_STRIP: symbols
+
+jobs:
+  build:
+    name: Build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      # rustup is on every runner; mise.toml pins the version. (mise itself
+      # would also install trunk, node and the rest, which this doesn't need.)
+      - name: Install Rust
+        run: |
+          version=$(sed -n 's/^rust = { version = "\([^"]*\)".*/\1/p' mise.toml)
+          rustup toolchain install "$version" --profile minimal --target "${{ inputs.target }}"
+          rustup default "$version"
+      - name: Install musl tools
+        if: contains(inputs.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build
+        run: cargo build --locked --release -p cavy --target "${{ inputs.target }}"
+      - name: Smoke test
+        if: ${{ !inputs.cross }}
+        run: |
+          bin="target/${{ inputs.target }}/release/cavy"
+          "$bin" --version
+          "$bin" build crates/cavy-core/src/example.json -f pdf,docx -o smoke/
+          [ "$(head -c 4 smoke/example.pdf)" = %PDF ] || { echo "::error::not a PDF"; exit 1; }
+          [ "$(head -c 2 smoke/example.docx)" = PK ] || { echo "::error::not a Word file"; exit 1; }
+      - name: Package
+        id: package
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          name="cavy-v$version-$TARGET"
+          mkdir "$name"
+          # The licences of the libraries and fonts must go with the program.
+          cp crates/cavy-cli/README.md crates/cavy-cli/THIRD-PARTY-LICENSES.txt LICENSE "$name/"
+          if [[ "$TARGET" == *windows* ]]; then
+            cp "target/$TARGET/release/cavy.exe" "$name/"
+            7z a -tzip "$name.zip" "$name" > /dev/null
+            echo "file=$name.zip" >> "$GITHUB_OUTPUT"
+          else
+            cp "target/$TARGET/release/cavy" "$name/"
+            tar czf "$name.tar.gz" "$name"
+            echo "file=$name.tar.gz" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bin-${{ inputs.target }}
+          path: ${{ steps.package.outputs.file }}
+          if-no-files-found: error
+
+  # Apart from the build, which runs other people's code and so can't write here.
+  upload:
+    name: Attach to release
+    if: inputs.upload
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bin-${{ inputs.target }}
+          path: dist
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.ref }}
+        run: |
+          cd dist
+          for file in *; do sha256sum "$file" > "$file.sha256"; done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber -- *

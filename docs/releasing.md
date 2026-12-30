@@ -41,6 +41,10 @@ The Release workflow (`.github/workflows/release.yml`) then:
 4. Builds `cavy` for Linux and macOS (Intel and ARM) and Windows (Intel), and attaches them
    with their checksums (`binaries.yml`).
 
+Each program is attached as soon as it is built. GitHub sometimes has no macOS runner free, and
+the run then ends as failed, but everything else is already released. Choose **Re-run failed
+jobs** later to add the missing ones.
+
 To try those builds without a release, run the **Binaries** workflow by hand from the Actions
 tab. It keeps them with the run.
 
