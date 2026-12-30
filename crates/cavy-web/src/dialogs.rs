@@ -2,13 +2,16 @@
 
 use std::time::Duration;
 
-use cavy_core::share;
+use cavy_core::copy::{self, Place};
+use cavy_core::{Body, share};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
 
 use crate::browser::*;
 use crate::crypto;
+use crate::documents::title_or;
+use crate::editor::Editable;
 use crate::library;
 use crate::store::Store;
 
@@ -165,6 +168,87 @@ pub fn share_dialog(store: Store, open: RwSignal<bool>) -> impl IntoView {
             })}</p>
     };
     modal("Share your CV", move || open.set(false), body)
+}
+
+/// Choose jobs, items or sections from the other CVs to copy to a place in this one.
+pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) -> impl IntoView {
+    let (names, others): (Vec<_>, Vec<_>) = store.other_cvs().into_iter().unzip();
+    let offers = store.doc.with_untracked(|cv| copy::offer(cv, place, &others));
+    let nothing = offers.iter().all(Vec::is_empty);
+    // By their order on the screen, which is also the order they are copied in.
+    let pieces = StoredValue::new(offers.concat());
+    let chosen = RwSignal::new(vec![false; pieces.with_value(Vec::len)]);
+    let count = Memo::new(move |_| chosen.with(|c| c.iter().filter(|c| **c).count()));
+
+    let mut n = 0;
+    let groups: Vec<_> = names
+        .into_iter()
+        .zip(offers)
+        .filter(|(_, offer)| !offer.is_empty())
+        .map(|(name, offer)| {
+            let rows: Vec<_> = offer
+                .into_iter()
+                .map(|piece| {
+                    let i = n;
+                    n += 1;
+                    view! {
+                        <label class="pick">
+                            <input type="checkbox" on:change=move |e| {
+                                let on = event_target_checked(&e);
+                                chosen.update(|c| c[i] = on);
+                            } />
+                            <span><strong>{piece.title()}</strong><span class="hint">{piece.summary()}</span></span>
+                        </label>
+                    }
+                })
+                .collect();
+            view! { <fieldset><legend>{title_or(&name, cavy_core::Cv::UNTITLED)}</legend>{rows}</fieldset> }
+        })
+        .collect();
+
+    let paste = move |_| {
+        let picked = pieces.with_value(|p| {
+            chosen.with_untracked(|c| p.iter().zip(c).filter(|(_, c)| **c).map(|(p, _)| p.clone()).collect::<Vec<_>>())
+        });
+        open.set(None);
+        // Try it on a copy first, to know what to focus.
+        let mut cv = store.doc.get_untracked();
+        let Some(first) = copy::paste(&mut cv, place, picked) else { return };
+        let focus = match place {
+            Place::Sections => format!("s{first}-title"),
+            Place::Section(i) => match cv.sections[i].body {
+                Body::Employment { .. } => format!("s{i}-e{first}-company"),
+                Body::Skills { .. } => format!("s{i}-k{first}"),
+                _ => format!("s{i}-e{first}-title"),
+            },
+        };
+        store.change(Some(focus.into()), |doc| *doc = cv);
+    };
+    let body = if nothing {
+        view! {
+            <p>"Your other CVs have nothing to copy here that this one doesn't already have."</p>
+            <div class="row end">
+                <button type="button" class="subtle" on:click=move |_| open.set(None)>"Close"</button>
+            </div>
+        }
+        .into_any()
+    } else {
+        view! {
+            <p class="hint">"These are separate copies, so changing one won't change the other. Anything this CV already has is left out."</p>
+            <div class="picks">{groups}</div>
+            <div class="row end">
+                <button type="button" class="subtle" on:click=move |_| open.set(None)>"Cancel"</button>
+                <button type="button" class="primary" disabled=move || count.get() == 0 on:click=paste>
+                    {move || match count.get() {
+                        0 => "Copy".into(),
+                        n => format!("Copy {n}"),
+                    }}
+                </button>
+            </div>
+        }
+        .into_any()
+    };
+    modal("Copy from another CV", move || open.set(None), body)
 }
 
 pub fn privacy_dialog(close: impl Fn() + Copy + 'static) -> impl IntoView {

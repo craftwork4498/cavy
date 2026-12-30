@@ -184,6 +184,7 @@ progress { accent-color: var(--accent); flex: 1; max-width: 240px; }
 .role-head h4 { flex: 1; min-width: 0; }
 .card-body { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .card-body > .add, .card-body > .check { align-self: flex-start; }
+.sections-head { display: flex; align-items: center; justify-content: space-between; }
 .section-title { font-weight: 650; font-size: 16px; }
 .grip { cursor: grab; color: var(--muted); padding: 2px 4px; user-select: none; }
 .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
@@ -227,6 +228,16 @@ dialog > .check { display: flex; }
   background: var(--panel-2); border-color: var(--border); }
 .choice:hover { border-color: var(--accent); }
 .choice span { color: var(--muted); font-size: 14px; }
+
+.picks { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.picks legend { margin-bottom: 6px; }
+.pick { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; color: var(--text); font-size: 15px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 6px; }
+.pick + .pick { margin-top: 6px; }
+.pick:hover, .pick:has(:checked) { border-color: var(--accent); }
+.pick input { flex: none; margin-top: 3px; }
+.pick > span { min-width: 0; }
+.pick :is(strong, .hint) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Shared CVs */
 body:has(> .viewer) { display: flex; flex-direction: column; height: 100dvh; }

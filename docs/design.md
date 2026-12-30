@@ -213,6 +213,27 @@ hard to tell where each came from. The form says which applies, beside the field
 - If another tab changes the shared details, open documents follow. If it changes
   the same document, a message offers to load the latest.
 
+### Copying between CVs
+
+"Copy from another CV" offers the jobs, dated items or skills that suit a section, or
+whole sections. `copy.rs` in `cavy-core` decides what to offer and where it goes.
+
+- The other CVs are the library. A separate one of saved sections would be a second
+  place to keep tidy.
+- Anything this CV already has is left out, and what several have is offered once.
+- Copies fill empty boxes first, so a new CV isn't left with a blank job.
+- The buttons appear only when there is another CV.
+
+Copies are separate. Linked items are planned, and would work like this:
+
+- Whole employers and dated items can be linked, but not single roles, which lose
+  their company, or sections, which vary most between CVs.
+- Each CV keeps a full copy beside an optional link id. So exports and share links
+  don't change, and deleting one CV can't break another.
+- Order and what is hidden stay with each CV, including single bullets. Without that,
+  tailoring a CV would mean unlinking it.
+- Copying stays the default, because a link can quietly change a CV already sent.
+
 ### Text formatting
 
 Descriptions accept a small Markdown subset: `**bold**`, `*italic*` and
@@ -316,6 +337,8 @@ Narrow screens switch between Edit and Preview tabs.
 - Deleting a document offers undo instead of asking first.
 - Sections are collapsible cards. Reorder by dragging, or with up and down
   buttons that also work from a keyboard.
+- "Collapse all" folds the sections and the jobs and items in them, which leaves an
+  outline to reorder. Like all folding, it isn't saved.
 - Clicking the preview goes to that field, opening its section if it is folded. The
   field in use is marked on the page. On a narrow screen, a tap returns to the form.
 - Bullets behave like a list editor: Enter adds one, Backspace on an empty one

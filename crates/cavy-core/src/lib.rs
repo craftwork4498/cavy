@@ -1,5 +1,6 @@
 //! Everything about a CV that needs neither a browser nor the Typst compiler.
 
+pub mod copy;
 pub mod docx;
 pub mod letter;
 pub mod library;

@@ -1,8 +1,10 @@
 //! The editing form.
 
+use cavy_core::copy::Place;
 use cavy_core::*;
 use leptos::prelude::*;
 
+use crate::dialogs::copy_dialog;
 use crate::fields::*;
 use crate::library;
 use crate::store::{At, Store};
@@ -12,17 +14,55 @@ const FORMATTING: &str = "**bold**, *italic* and [links](https://example.com) wo
 pub fn form(store: Store) -> impl IntoView {
     // A new key each time makes new elements. Reused inputs would keep showing
     // what was typed in them, even after undo.
-    view! { <For each=move || [store.shape.get()] key=|n| *n children=move |_| contents(store) /> }
+    let copying = RwSignal::new(None);
+    // People with one CV have no use for the buttons.
+    let copying_to = (!store.other_cvs().is_empty()).then_some(copying);
+    view! {
+        <For each=move || [store.shape.get()] key=|n| *n children=move |_| contents(store, copying_to) />
+        {move || copying.get().map(|place| copy_dialog(store, place, copying))}
+    }
 }
 
-fn contents(store: Store) -> impl IntoView {
+/// Opens the dialog for copying to a place in this CV, if there is anywhere to
+/// copy from.
+type Copying = Option<RwSignal<Option<Place>>>;
+
+fn copy_button(copying: Copying, place: Place, class: &'static str) -> impl IntoView {
+    copying.map(|copying| {
+        let id = match place {
+            Place::Sections => "copy-sections".into(),
+            Place::Section(i) => format!("s{i}-copy"),
+        };
+        view! {
+            <button type="button" class=class id=id on:click=move |_| copying.set(Some(place))>"Copy from another CV"</button>
+        }
+    })
+}
+
+/// Fold everything, for an outline that is easy to reorder, or unfold it again.
+fn sections_head(store: Store, sections: &[Section]) -> impl IntoView + use<> {
+    let all_folded = sections.iter().all(|s| s.collapsed);
+    (!sections.is_empty()).then(|| {
+        view! {
+            <div class="sections-head">
+                <h2>"Sections"</h2>
+                <button type="button" class="add" id="fold-all" on:click=move |_| {
+                    store.fold("fold-all".into(), |cv| cv.sections.iter_mut().for_each(|s| s.fold(!all_folded)));
+                }>{if all_folded { "Expand all" } else { "Collapse all" }}</button>
+            </div>
+        }
+    })
+}
+
+fn contents(store: Store, copying: Copying) -> impl IntoView {
     let cv = store.doc.get_untracked();
     let sections = at(|cv: &mut Cv| Some(&mut cv.sections));
     let len = cv.sections.len();
     view! {
             <form autocomplete="off" on:submit=|e| e.prevent_default()>
                 {details(store, &cv)}
-                {cv.sections.into_iter().enumerate().map(|(i, s)| section(store, i, len, s, sections.clone())).collect_view()}
+                {sections_head(store, &cv.sections)}
+                {cv.sections.into_iter().enumerate().map(|(i, s)| section(store, copying, i, len, s, sections.clone())).collect_view()}
                 <div class="card add-section">
                     <h2>"Add a section"</h2>
                     <div class="row">
@@ -30,6 +70,7 @@ fn contents(store: Store) -> impl IntoView {
                         {add_section(store, len, "Dated items", "Projects", || Body::Entries { entries: vec![Entry::default()] })}
                         {add_section(store, len, "Skills", "Skills", || Body::Skills { skills: vec![Skill::default()], columns: 0 })}
                         {add_section(store, len, "Text", "Interests", Body::default)}
+                        {copy_button(copying, Place::Sections, "subtle")}
                     </div>
                     <p class="hint">"Use dated items for education, projects, publications, volunteering and certificates."</p>
                 </div>
@@ -209,7 +250,7 @@ fn shell<T: Send + Sync + 'static>(
     }
 }
 
-fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>>) -> impl IntoView {
+fn section(store: Store, copying: Copying, i: usize, len: usize, s: Section, list: At<Vec<Section>>) -> impl IntoView {
     let id = format!("s{i}");
     let page_break = s.page_break;
     let title = {
@@ -243,7 +284,10 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             let len = employers.len();
             view! {
                 {employers.into_iter().enumerate().map(|(j, e)| employer(store, format!("s{i}"), j, len, e, list.clone())).collect_view()}
-                {add(store, "+ Employer", format!("s{i}-e{len}-company"), list, Employer::blank)}
+                <div>
+                    {add(store, "+ Employer", format!("s{i}-e{len}-company"), list, Employer::blank)}
+                    {copy_button(copying, Place::Section(i), "add")}
+                </div>
             }
             .into_any()
         }
@@ -255,7 +299,10 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
             let len = entries.len();
             view! {
                 {entries.into_iter().enumerate().map(|(j, e)| entry(store, format!("s{i}"), j, len, e, list.clone())).collect_view()}
-                {add(store, "+ Item", format!("s{i}-e{len}-title"), list, Entry::default)}
+                <div>
+                    {add(store, "+ Item", format!("s{i}-e{len}-title"), list, Entry::default)}
+                    {copy_button(copying, Place::Section(i), "add")}
+                </div>
             }
             .into_any()
         }
@@ -288,7 +335,10 @@ fn section(store: Store, i: usize, len: usize, s: Section, list: At<Vec<Section>
                 <ul class="skills">
                     {skills.into_iter().enumerate().map(|(j, s)| skill(store, format!("s{i}-k{j}"), j, len, s, list.clone())).collect_view()}
                 </ul>
-                {add(store, "+ Category", format!("s{i}-k{len}"), list, Skill::default)}
+                <div>
+                    {add(store, "+ Category", format!("s{i}-k{len}"), list, Skill::default)}
+                    {copy_button(copying, Place::Section(i), "add")}
+                </div>
             }
             .into_any()
         }

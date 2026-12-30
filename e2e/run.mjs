@@ -309,6 +309,60 @@ const tests = {
     }
   },
 
+  async "copy from another CV, and collapse all"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    // With one CV there is nothing to copy from.
+    assert.equal(await page.getByRole("button", { name: "Copy from another CV" }).count(), 0);
+    await toDocuments(page);
+    await page.getByRole("button", { name: "New CV" }).click();
+    await choose(page, "Start blank");
+    const dialog = page.locator("dialog[open]");
+
+    await page.locator("#s0-copy").click();
+    assert.ok(await dialog.getByRole("button", { name: "Copy", exact: true }).isDisabled());
+    await dialog.getByLabel("Northwind Example Systems Ltd").check();
+    await dialog.getByLabel("Software Engineering Intern").check();
+    await page.screenshot({ path: join(shots, "copy.png") });
+    assert.deepEqual(await audit(page, "copy dialog"), []);
+    await dialog.getByRole("button", { name: "Copy 2" }).click();
+    // They replace the empty job.
+    await page.waitForFunction(() => document.activeElement.id === "s0-e0-company");
+    const companies = async () => (await saved(page)).sections[0].employers.map((e) => e.company);
+    assert.deepEqual(await companies(), ["Northwind Example Systems Ltd", "Placeholder Analytics"]);
+    // What is here already isn't offered again, and one undo removes both.
+    await page.locator("#s0-copy").click();
+    await dialog.locator(".pick").first().waitFor();
+    assert.equal(await dialog.locator(".pick").count(), 1);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Undo" }).click();
+    assert.deepEqual(await companies(), [""]);
+    await page.getByRole("button", { name: "Redo" }).click();
+
+    await page.locator("#copy-sections").click();
+    await dialog.getByLabel("Projects").check();
+    await dialog.getByRole("button", { name: "Copy 1" }).click();
+    await page.waitForFunction(() => document.activeElement.id === "s4-title");
+    // The copy is separate.
+    await page.locator("#s4-e0-title").fill("Changed");
+    await page.waitForFunction(() => Object.values(localStorage).join().includes("Changed"));
+    const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("cavy.doc.") && localStorage[k].includes("Tidepool")).length);
+    assert.equal(stored, 1);
+
+    const fields = page.locator("#form .card-body");
+    await page.getByRole("button", { name: "Collapse all" }).click();
+    assert.equal(await fields.count(), 0);
+    await page.waitForFunction(() => document.activeElement.textContent === "Expand all");
+    await page.screenshot({ path: join(shots, "collapsed.png") });
+    // Opening one shows its jobs, still folded.
+    await page.locator("#s0-fold").click();
+    assert.equal(await fields.count(), 1);
+    await page.getByRole("button", { name: "Collapse all" }).click();
+    await page.getByRole("button", { name: "Expand all" }).click();
+    assert.equal(await page.locator("#form .collapsed").count(), 0);
+  },
+
   async "a share link opens read-only and can be copied"() {
     const page = await open();
     await choose(page, "Start from the example");

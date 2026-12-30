@@ -85,6 +85,14 @@ impl<D: Doc> Store<D> {
         }
     }
 
+    /// The other CVs in this browser, by title.
+    pub fn other_cvs(self) -> Vec<(String, Cv)> {
+        match self.target.get_value() {
+            Target::Document(id) => library::other_cvs(&id),
+            Target::Details => vec![],
+        }
+    }
+
     /// Change text the user is typing in the field called `field`.
     pub fn type_in(self, field: &str, f: impl FnOnce(&mut D)) {
         let now = now_ms();

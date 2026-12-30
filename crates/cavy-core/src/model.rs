@@ -353,6 +353,46 @@ impl Role {
     }
 }
 
+impl Employer {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.company.trim().is_empty() && self.roles.iter().all(Role::is_empty)
+    }
+}
+
+impl Skill {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.label.trim().is_empty() && self.items.trim().is_empty()
+    }
+}
+
+impl Section {
+    /// Whether there is nothing under its title.
+    pub(crate) fn is_empty(&self) -> bool {
+        match &self.body {
+            Body::Employment { employers } => employers.iter().all(Employer::is_empty),
+            Body::Entries { entries } => entries.iter().all(Entry::is_empty),
+            Body::Skills { skills, .. } => skills.iter().all(Skill::is_empty),
+            Body::Text { text } => text.trim().is_empty(),
+        }
+    }
+
+    /// Whether it has the same title and kind of contents.
+    pub(crate) fn is_like(&self, other: &Section) -> bool {
+        self.title.trim().to_lowercase() == other.title.trim().to_lowercase()
+            && std::mem::discriminant(&self.body) == std::mem::discriminant(&other.body)
+    }
+
+    /// Fold or unfold it and everything in it.
+    pub fn fold(&mut self, collapsed: bool) {
+        self.collapsed = collapsed;
+        match &mut self.body {
+            Body::Employment { employers } => employers.iter_mut().for_each(|e| e.collapsed = collapsed),
+            Body::Entries { entries } => entries.iter_mut().for_each(|e| e.collapsed = collapsed),
+            Body::Skills { .. } | Body::Text { .. } => {}
+        }
+    }
+}
+
 impl Entry {
     /// Whether there is nothing to show.
     pub(crate) fn is_empty(&self) -> bool {

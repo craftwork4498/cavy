@@ -124,7 +124,7 @@ fn employer(e: &Employer, out: &mut Body) {
     }
 }
 
-fn dates(from: &str, until: &str) -> String {
+pub(crate) fn dates(from: &str, until: &str) -> String {
     joined(&[&date(from), &date(until)], " – ")
 }
 

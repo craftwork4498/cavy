@@ -50,6 +50,12 @@ pub fn open(id: &str) -> Option<Document> {
     Some(document)
 }
 
+/// The titles and contents of the CVs other than this one, last edited first.
+pub fn other_cvs(id: &str) -> Vec<(String, Cv)> {
+    let others = list().into_iter().filter(|i| i.id != id).filter_map(|i| i.document);
+    others.filter_map(|d| if let Content::Cv(cv) = d.content { Some((d.title, cv)) } else { None }).collect()
+}
+
 pub fn put(id: &str, document: &Document) -> bool {
     save(&key(id), &document.to_json())
 }

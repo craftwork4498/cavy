@@ -158,11 +158,8 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
     after_layout(fit_all);
 
     let keys = window_event_listener(leptos::ev::keydown, move |e: KeyboardEvent| {
-        if sharing.get_untracked()
-            || unfinished.with_untracked(Option::is_some)
-            || e.alt_key()
-            || !(e.ctrl_key() || e.meta_key())
-        {
+        let in_dialog = document().query_selector("dialog[open]").is_ok_and(|d| d.is_some());
+        if in_dialog || e.alt_key() || !(e.ctrl_key() || e.meta_key()) {
             return;
         }
         match (e.key().to_ascii_lowercase().as_str(), e.shift_key()) {
