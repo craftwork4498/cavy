@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use cavy_core::copy::{self, Piece, Place};
-use cavy_core::{Cv, share};
+use cavy_core::{Cv, links, share};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
@@ -175,23 +175,23 @@ pub fn share_dialog(store: Store, open: RwSignal<bool>) -> impl IntoView {
 pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) -> impl IntoView {
     let others = store.other_cvs();
     let cvs: Vec<Cv> = others.iter().map(|o| o.cv.clone()).collect();
-    let (copies, links) = store.doc.with_untracked(|cv| {
+    let (copies, linkable) = store.doc.with_untracked(|cv| {
         let copies = copy::offer(cv, place, &cvs).into_iter().map(|o| o.into_iter().map(|p| (p, false)).collect());
         (copies.collect::<Vec<Vec<_>>>(), copy::offer_links(cv, place, &cvs))
     });
-    let can_link = links.iter().any(|l| !l.is_empty());
+    let can_link = linkable.iter().any(|l| !l.is_empty());
     let linking = RwSignal::new(false);
     // By their order on the screen, which is also the order they are added in.
     let flat = |offers: &[Vec<(Piece, bool)>]| -> Vec<(String, Piece)> {
         let from = others.iter().zip(offers);
         from.flat_map(|(o, offer)| offer.iter().map(|(p, _)| (o.id.clone(), p.clone()))).collect()
     };
-    let pieces = StoredValue::new([flat(&copies), flat(&links)]);
+    let pieces = StoredValue::new([flat(&copies), flat(&linkable)]);
     let chosen = RwSignal::new(vec![false; copies.iter().map(Vec::len).sum()]);
     let count = Memo::new(move |_| chosen.with(|c| c.iter().filter(|c| **c).count()));
 
     let list = move || {
-        let offers = if linking.get() { &links } else { &copies };
+        let offers = if linking.get() { &linkable } else { &copies };
         let mut n = 0;
         let groups: Vec<_> = others
             .iter()
@@ -203,7 +203,15 @@ pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) ->
                     .map(|(piece, here)| {
                         let i = n;
                         n += 1;
-                        let summary = piece.summary();
+                        let mut summary = piece.summary();
+                        let also: Vec<_> = others
+                            .iter()
+                            .filter(|o| o.id != other.id && piece.link().is_some_and(|l| links::linked(&o.cv).contains_key(l)))
+                            .map(|o| format!("“{}”", title_or(&o.title, Cv::UNTITLED)))
+                            .collect();
+                        if !also.is_empty() {
+                            summary = format!("Also in {} · {summary}", also.join(", "));
+                        }
                         view! {
                             <label class="pick">
                                 <input type="checkbox" prop:checked=move || chosen.with(|c| c.get(i) == Some(&true)) on:change=move |e| {

@@ -253,6 +253,8 @@ A linked job or dated item reads the same in every CV that has it. `links.rs` in
   another CV hides, it is remembered until the page is closed, so undo hides it again.
 - A new bullet is shown in every CV.
 - Items that were already the same can be linked where they are.
+- Items linked with each other are offered once. Ones that only match are listed
+  separately, as it matters which is chosen.
 - A CV open in another tab follows without a warning. Its undo steps don't bring back
   text that was changed elsewhere since.
 - A deleted CV catches up when it is put back. A backup keeps its own text: where

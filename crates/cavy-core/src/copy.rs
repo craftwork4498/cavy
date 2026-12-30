@@ -1,5 +1,7 @@
 //! Copying jobs, items and whole sections from one CV into another.
 
+use std::collections::BTreeSet;
+
 use crate::docx::dates;
 use crate::links;
 use crate::markup::one_line;
@@ -141,17 +143,18 @@ pub fn offer(here: &Cv, place: Place, others: &[Cv]) -> Vec<Vec<Piece>> {
 }
 
 /// What each of the `others` has that could be linked to a place in `here`, and
-/// whether `here` already has the same thing. Items already linked are left out.
+/// whether `here` already has the same thing. Items already linked with it are left
+/// out, and those linked with each other are offered once, from the first.
 pub fn offer_links(here: &Cv, place: Place, others: &[Cv]) -> Vec<Vec<(Piece, bool)>> {
     let kind = match place {
         Place::Section(i) => here.sections.get(i).map(|s| std::mem::discriminant(&s.body)),
         Place::Sections => None,
     };
-    let linked = links::linked(here);
+    let mut seen: BTreeSet<String> = links::linked(here).into_keys().collect();
     let offer = |cv: &Cv| {
         let sections = cv.sections.iter().filter(|s| Some(std::mem::discriminant(&s.body)) == kind);
         let pieces = sections.flat_map(|s| items(&s.body)).filter(|p| !matches!(p, Piece::Skill(_)));
-        let new = pieces.filter(|p| p.link().is_none_or(|l| !linked.contains_key(l)));
+        let new = pieces.filter(|p| p.link().is_none_or(|l| seen.insert(l.to_owned())));
         new.map(|p| (links::find(here, &p).is_some(), p)).map(|(found, p)| (p, found)).collect()
     };
     others.iter().map(offer).collect()
@@ -276,6 +279,9 @@ mod tests {
         let mut linked = example.clone();
         links::set_link(&mut linked, (0, 2), Some("x".into()));
         assert_eq!(found(&linked), [false, true]);
+        // Two that are linked with each other count as one, but not two that only match.
+        let both = offer_links(&Cv::blank(), Place::Section(0), &[other.clone(), other.clone()]);
+        assert_eq!(both.iter().map(Vec::len).collect::<Vec<_>>(), [3, 2]);
         // Skills, text and whole sections can't be linked.
         for place in [Place::Sections, Place::Section(4), Place::Section(5), Place::Section(99)] {
             assert_eq!(offer_links(&example, place, std::slice::from_ref(&other)), [vec![]], "{place:?}");
