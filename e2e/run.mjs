@@ -402,8 +402,16 @@ const tests = {
     const dialog = page.locator("dialog[open]");
 
     await page.locator("#s0-copy").click();
+    // Ticks stay when switching between copying and linking, and still count.
+    await dialog.getByLabel("Northwind Example Systems Ltd").check();
+    await dialog.getByLabel("Keep them in sync").check();
+    await dialog.getByRole("button", { name: "Link 1" }).click({ trial: true, timeout: 3000 });
+    await dialog.getByLabel("Keep them in sync").uncheck();
+    await dialog.getByRole("button", { name: "Copy 1" }).click({ trial: true, timeout: 3000 });
+    await dialog.getByLabel("Northwind Example Systems Ltd").uncheck();
     await dialog.getByLabel("Keep them in sync").check();
     assert.ok(await dialog.getByRole("button", { name: "Link", exact: true }).isDisabled());
+    assert.ok(!(await dialog.getByLabel("Northwind Example Systems Ltd").isChecked()));
     await dialog.getByLabel("Northwind Example Systems Ltd").check();
     await page.screenshot({ path: join(shots, "link.png") });
     assert.deepEqual(await audit(page, "link dialog"), []);

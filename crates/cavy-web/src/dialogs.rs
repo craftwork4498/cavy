@@ -206,7 +206,7 @@ pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) ->
                         let summary = piece.summary();
                         view! {
                             <label class="pick">
-                                <input type="checkbox" on:change=move |e| {
+                                <input type="checkbox" prop:checked=move || chosen.with(|c| c.get(i) == Some(&true)) on:change=move |e| {
                                     let on = event_target_checked(&e);
                                     chosen.update(|c| c[i] = on);
                                 } />
@@ -252,7 +252,14 @@ pub fn copy_dialog(store: Store, place: Place, open: RwSignal<Option<Place>>) ->
             <label class="check">
                 <input type="checkbox" id="keep-in-sync" aria-describedby="copy-hint" on:change=move |e| {
                     let on = event_target_checked(&e);
-                    chosen.set(vec![false; pieces.with_value(|p| p[usize::from(on)].len())]);
+                    // Keep what is ticked, where the other list has it too.
+                    chosen.set(pieces.with_value(|p| {
+                        let (from, to) = (&p[usize::from(!on)], &p[usize::from(on)]);
+                        let ticked: Vec<_> = chosen.with_untracked(|c| {
+                            from.iter().zip(c).filter(|(_, c)| **c).map(|((id, p), _)| (id, p.plain())).collect()
+                        });
+                        to.iter().map(|(id, p)| ticked.contains(&(id, p.plain()))).collect()
+                    }));
                     linking.set(on);
                 } />
                 "Keep them in sync"
