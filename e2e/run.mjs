@@ -201,7 +201,8 @@ const tests = {
     await page.locator("#s0-e0-r0-b0").focus();
     await page.keyboard.press("End");
     await page.keyboard.press("Control+v");
-    await page.locator("#s0-e0-r0-b2").waitFor();
+    // The focus moves a frame after the list changes, and would undo the selection below.
+    await page.waitForFunction(() => document.activeElement.id === "s0-e0-r0-b2");
     assert.deepEqual(await bullets(), ["one &twothree", "four", "five"]);
     await page.locator("#s0-e0-r0-b1").selectText();
     await page.keyboard.press("Control+b");
@@ -221,6 +222,7 @@ const tests = {
     assert.doesNotMatch(text, /Cut infrastructure/);
     // It stays hidden when it moves, and when it is split.
     await page.locator("#s0-e0-r0-b1-up").click();
+    await page.waitForFunction(() => document.activeElement.id === "s0-e0-r0-b0-down");
     await page.locator("#s0-e0-r0-b0").evaluate((el) => { el.focus(); el.setSelectionRange(3, 3); });
     await page.keyboard.press("Enter");
     assert.deepEqual((await role()).hidden_bullets, [0, 1]);

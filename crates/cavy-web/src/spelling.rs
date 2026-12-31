@@ -162,7 +162,8 @@ pub fn spelling_dialog(
         next.update_value(|n| row = n.take());
         let Some(row) = row else { return };
         after_layout(move || {
-            let last = left.with_untracked(Vec::len).saturating_sub(1);
+            // The dialog may have closed by now, which drops the list.
+            let Some(last) = left.try_with_untracked(|l| l.len().saturating_sub(1)) else { return };
             let button = document().query_selector(&format!("#problem-{} button", row.min(last))).ok().flatten();
             let to = button.and_then(|b| b.dyn_into::<HtmlElement>().ok()).or_else(|| by_id("spelling-close"));
             if let Some(to) = to {
