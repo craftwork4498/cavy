@@ -20,7 +20,7 @@ It shows the latest release, not `main`. Version 1 of the file and link formats 
 
 | Path | What |
 |------|------|
-| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), JSON Resume (`json_resume.rs`), spelling and grammar (`prose.rs`, `spell.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), design options (`look.rs`), share codec, zip. No browser code |
+| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), JSON Resume (`json_resume.rs`), spelling and grammar (`prose.rs`, `spell.rs`), writing hints (`hints.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), design options (`look.rs`), share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
 | `crates/cavy-speller` | The spelling checker as plain wasm, also called by `worker.js`, and only when asked for |

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::hints::Hint;
 use crate::library::Content;
 use crate::look::Look;
 use crate::markup::one_line;
@@ -244,6 +245,10 @@ impl Doc for Letter {
     fn prose(&mut self, visit: &mut dyn FnMut(Spot, &mut String)) {
         let spot = Spot { field: "body".into(), path: vec!["body".into()], place: "Letter".into() };
         visit(spot, &mut self.body);
+    }
+
+    fn hints(&self, pages: usize) -> Vec<Hint> {
+        crate::hints::letter(self, pages)
     }
 
     fn typst_files(&self, today: &str) -> Vec<File> {

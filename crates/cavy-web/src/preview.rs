@@ -1,5 +1,6 @@
 //! The pages of the CV, and what the engine is doing.
 
+use cavy_core::hints::{Hint, grouped};
 use cavy_core::places::nearest;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -50,7 +51,10 @@ pub fn preview(engine: Engine, follow: Option<Follow>) -> impl IntoView {
         });
     }
     view! {
-        <div class="preview-bar">{state}</div>
+        <div class="preview-bar">
+            {state}
+            {follow.map(hints)}
+        </div>
         {move || engine.error.get().map(|e| view! {
             <p class="problem" role="alert">"The preview is out of date, because it couldn't be laid out: " {e}</p>
         })}
@@ -63,6 +67,31 @@ pub fn preview(engine: Engine, follow: Option<Follow>) -> impl IntoView {
                 </div>
             </For>
         </div>
+    }
+}
+
+/// Closed until someone wants them, as they are only suggestions.
+fn hints(follow: Follow) -> impl IntoView {
+    let count = Memo::new(move |_| follow.hints.with(Vec::len));
+    let button = move |hint: Hint| {
+        hint.field.map(|field| {
+            view! {
+                <li><button type="button" class="link" on:click=move |_| {
+                    follow.go.run(Spot { field: field.clone(), line: None });
+                }>{hint.place}</button></li>
+            }
+        })
+    };
+    view! {
+        <details class="hints" hidden=move || count.get() == 0>
+            <summary>{move || match count.get() { 1 => "1 writing hint".into(), n => format!("{n} writing hints") }}</summary>
+            <ul>{move || grouped(follow.hints.get()).into_iter().map(|(text, hints)| view! {
+                <li>
+                    <p>{text}</p>
+                    <ul class="places">{hints.into_iter().map(button).collect_view()}</ul>
+                </li>
+            }).collect_view()}</ul>
+        </details>
     }
 }
 

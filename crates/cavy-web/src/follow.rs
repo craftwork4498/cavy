@@ -1,6 +1,7 @@
 //! Keeps the form and the preview together: a click on the page goes to its
 //! field, and going to a field shows its place on the page.
 
+use cavy_core::hints::Hint;
 use cavy_core::places::Place;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -33,6 +34,8 @@ pub struct Follow {
     /// Where the user is in the form.
     pub at: RwSignal<Option<Spot>>,
     pub go: Callback<Spot>,
+    /// Advice on writing, to list beside the page count.
+    pub hints: Memo<Vec<Hint>>,
 }
 
 /// The spot for an element of the form that is in use. Buttons have none.

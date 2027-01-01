@@ -2,6 +2,7 @@
 
 pub mod copy;
 pub mod docx;
+pub mod hints;
 pub mod json_resume;
 pub mod letter;
 pub mod library;

@@ -264,6 +264,18 @@ because a link can quietly change a CV that has already been sent.
   band, which would need a table or a picture.
 - The choices don't rebuild the form, so the focus stays on them. Undo works as for any change.
 
+### Writing hints
+
+`hints.rs` in `cavy-core` has a few simple rules: length, bullets that start with "Responsible
+for" or "I", some bullets ending with a full stop and others not, missing start dates, and no
+email address. They are listed beside the page count, closed until someone opens them.
+
+- A rule only belongs there if it is rarely wrong and easy to explain. The example and a blank CV give no
+  hints, which a test checks.
+- Nothing is marked in the form, and a download is never held up. It is advice, not errors.
+- Each leads to its field. The same advice about several places is listed once.
+- They aren't in `cavy check`, whose exit code means that something is wrong.
+
 ### Linked items
 
 A linked job or dated item reads the same in every CV that has it. `links.rs` in

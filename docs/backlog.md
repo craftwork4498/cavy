@@ -108,5 +108,5 @@ template.
 - [x] More templates: two more layouts
 - [ ] Offline use (service worker)
 - [x] JSON Resume import and export
-- [ ] Writing hints, such as very long bullets or a CV over two pages
+- [x] Writing hints, such as very long bullets or a CV over two pages
 - [ ] Interface translations, and month names in other languages

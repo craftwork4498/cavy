@@ -253,6 +253,24 @@ const tests = {
     assert.ok(await page.locator("#look-classic").isChecked());
   },
 
+  async "gives writing hints"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    await rendered(page);
+    assert.equal(await page.locator(".hints").isVisible(), false);
+    await page.locator("#s0-e0-r0-b2").fill("Responsible for the design reviews.");
+    await page.getByText("1 writing hint", { exact: true }).click();
+    await page.getByText("Start with what you did").waitFor();
+    assert.deepEqual(await audit(page, "hints"), []);
+    await page.screenshot({ path: join(shots, "hints.png") });
+    // It leads to the field, even in a folded section.
+    await page.locator("#s0-fold").click();
+    await page.getByRole("button", { name: "bullet 3" }).click();
+    await page.waitForFunction(() => document.activeElement.id === "s0-e0-r0-b2");
+    await page.locator("#s0-e0-r0-b2").fill("Introduced design reviews.");
+    await page.locator(".hints").waitFor({ state: "hidden" });
+  },
+
   async "hide single bullets"() {
     const page = await open();
     await choose(page, "Start from the example");

@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::hints::Hint;
 use crate::library::Content;
 use crate::look::Look;
 use crate::prose::Spot;
@@ -381,6 +382,9 @@ pub trait Doc: Clone + PartialEq + Serialize + Send + Sync + 'static {
     /// Go through the parts written in sentences, leaving out what is hidden.
     fn prose(&mut self, visit: &mut dyn FnMut(Spot, &mut String));
 
+    /// Advice on writing. See `hints.rs`.
+    fn hints(&self, pages: usize) -> Vec<Hint>;
+
     /// The Typst project. `today` is the date to put on a letter without one.
     fn typst_files(&self, today: &str) -> Vec<File>;
 
@@ -446,6 +450,10 @@ impl Doc for Cv {
 
     fn prose(&mut self, visit: &mut dyn FnMut(Spot, &mut String)) {
         crate::prose::cv(self, visit);
+    }
+
+    fn hints(&self, pages: usize) -> Vec<Hint> {
+        crate::hints::cv(self, pages)
     }
 
     fn typst_files(&self, _: &str) -> Vec<File> {

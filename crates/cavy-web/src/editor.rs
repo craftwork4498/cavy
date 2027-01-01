@@ -163,6 +163,9 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
             focus(&spot);
         });
     });
+    // Only for what is on the page, so not while that is still being made.
+    let pages = Memo::new(move |_| engine.pages.with(Vec::len));
+    let hints = Memo::new(move |_| store.doc.with(|d| d.hints(pages.get())));
     let track = move |target: Option<web_sys::EventTarget>| {
         let spot = target.and_then(|t| t.dyn_into().ok()).and_then(|t| spot_of(&t));
         if spot.is_some() && at.with_untracked(|a| *a != spot) {
@@ -245,7 +248,7 @@ pub fn editor<D: Editable>(app: App, id: String, title: String, doc: D) -> impl 
                 {D::form(store)}
             </div>
             // Focusable, so that it can be scrolled from the keyboard.
-            <div class="preview" role="region" aria-label="Preview" tabindex="0">{preview(engine, Some(Follow { at, go }))}</div>
+            <div class="preview" role="region" aria-label="Preview" tabindex="0">{preview(engine, Some(Follow { at, go, hints }))}</div>
         </main>
         {move || sharing.get().then(|| D::share(store, sharing))}
         {move || checking.get().then(|| spelling_dialog(passages, fix, checking, ignored, go))}
