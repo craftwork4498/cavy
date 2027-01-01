@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "cavy"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cavy-core",
  "cavy-render",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "cavy-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "harper-core",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "cavy-render"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cavy-core",
  "typst",
@@ -856,7 +856,7 @@ dependencies = [
 
 [[package]]
 name = "cavy-speller"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cavy-core",
  "getrandom 0.3.4",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "cavy-web"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cavy-core",
  "console_error_panic_hook",
@@ -879,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "cavy-worker"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cavy-render",
  "serde_json",
