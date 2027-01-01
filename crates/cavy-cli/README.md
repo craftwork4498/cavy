@@ -33,8 +33,11 @@ It takes a few minutes, because it compiles Typst.
 | `pdf` | The finished document. This is the default |
 | `docx` | An editable Word file, with a simpler layout |
 | `zip` | A Typst project with the fonts, to edit on typst.app or build yourself |
+| `json-resume` | A CV as [JSON Resume](https://jsonresume.org), for other tools. It has no bold, links or design |
 
 With `-o cv.docx`, the format comes from the name.
+
+`cavy build` also reads JSON Resume files: `cavy build resume.json`.
 
 ## Check spelling and grammar
 

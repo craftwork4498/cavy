@@ -91,9 +91,13 @@ impl App {
                 self.changed.update(|n| *n += 1);
                 return;
             }
-            match Content::from_json(&text) {
+            match Content::open(&text) {
                 Ok(content) => {
-                    let title = name.trim_end_matches(".json").trim_end_matches(".cavy").replace(['-', '_'], " ");
+                    let title = name
+                        .trim_end_matches(".json")
+                        .trim_end_matches(".cavy")
+                        .trim_end_matches(".resume")
+                        .replace(['-', '_'], " ");
                     self.open_new(library::import(title.trim(), content));
                 }
                 Err(e) => self.say(format!("Couldn't open {name}. {e}")),

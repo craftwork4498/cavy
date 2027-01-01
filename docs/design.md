@@ -327,6 +327,19 @@ file. `docx.rs` in `cavy-core` writes it from the same data, without Typst.
 `Engineer-CV.cavy.json`. Import, by file picker or drag and drop, always adds a
 document and never replaces one.
 
+**JSON Resume.** The [format](https://jsonresume.org) that several other tools share, for moving
+a CV in or out. "Open a file" recognises it, and it is in the File menu and `cavy build`.
+
+- It has fixed sections, while ours are whatever their titles say. So "Education" or "Talks" go
+  to the section that fits, and other dated items count as projects. Text sections other than
+  interests and references have no place there, and Cavy says which were left out.
+- Formatting, links, notes on dates and the design don't survive, nor do dates that
+  aren't a year or a month. It isn't for keeping a CV: Cavy files are.
+- Jobs in a row at one company are joined into one with several roles. A job with no end
+  date is a current one.
+- The street address is only read if there is no town, as few CVs show one.
+- There is no standard for letters.
+
 **Backup.** One JSON file with every document and the shared details. Opening it
 adds whatever isn't already there.
 

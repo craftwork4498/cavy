@@ -136,8 +136,8 @@ fn choices(app: App, with_file: bool) -> impl IntoView {
                     <span>"With prompts for what to say, in the same style as the CVs."</span>
                 </button>
                 <button type="button" class="choice" on:click=move |_| app.pick_file.run(())>
-                    <strong>"Open a Cavy file"</strong>
-                    <span>"Carry on with a document or a backup you saved earlier."</span>
+                    <strong>"Open a file"</strong>
+                    <span>"Carry on with a document or a backup you saved earlier, or bring a CV in JSON Resume."</span>
                 </button>
             })}
         </div>

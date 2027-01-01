@@ -24,6 +24,7 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
   Anyone who has the link can read it, unless you protect it with a password.
 - **Word, if they insist.** Download an editable `.docx` with a simpler layout.
 - **Spelling and grammar.** Checked in your browser, when you ask.
+- **Move to or from other tools.** Opens and saves CVs in [JSON Resume](https://jsonresume.org).
 - **Take the source.** Download a zip of Typst files to edit on typst.app or
   build on your own computer.
 

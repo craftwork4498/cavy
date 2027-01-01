@@ -584,7 +584,7 @@ pub fn file_stem(text: &str, fallback: &str) -> String {
 }
 
 /// Whether a contact item looks like an email address or phone number.
-fn is_private_contact(s: &str) -> bool {
+pub(crate) fn is_private_contact(s: &str) -> bool {
     let digits = s.chars().filter(char::is_ascii_digit).count();
     let letters = s.chars().filter(|c| c.is_alphabetic()).count();
     let web = s.contains("://");

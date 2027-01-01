@@ -9,7 +9,7 @@ use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use cavy_core::{Backup, Content, Doc, look::Font, model::LoadError, project};
+use cavy_core::{Backup, Content, Doc, json_resume, look::Font, model::LoadError, project};
 use cavy_render::{Renderer, pdf};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -53,7 +53,7 @@ The exit code is 0 if nothing is wrong, 1 if something is, and 2 if a file could
 
 #[derive(Args)]
 struct Build {
-    /// Files to build, or - for standard input
+    /// Cavy or JSON Resume files to build, or - for standard input
     #[arg(required = true, value_name = "FILE")]
     files: Vec<PathBuf>,
 
@@ -78,6 +78,8 @@ enum Format {
     Docx,
     /// A Typst project, with the fonts
     Zip,
+    /// A CV for other tools that read JSON Resume
+    JsonResume,
 }
 
 impl Format {
@@ -86,12 +88,14 @@ impl Format {
             Format::Pdf => "pdf",
             Format::Docx => "docx",
             Format::Zip => "zip",
+            Format::JsonResume => "resume.json",
         }
     }
 
     fn of(path: &Path) -> Option<Format> {
-        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-        [Format::Pdf, Format::Docx, Format::Zip].into_iter().find(|f| f.extension() == extension)
+        let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+        let ends = |f: &Format| name.strip_suffix(f.extension()).is_some_and(|stem| stem.ends_with('.'));
+        [Format::Pdf, Format::Docx, Format::Zip, Format::JsonResume].into_iter().find(ends)
     }
 }
 
@@ -237,8 +241,15 @@ struct Builder {
 
 impl Builder {
     fn build(&mut self, file: &Path) -> Result<(), String> {
-        match parse(&read(file)?)? {
-            Content::Cv(cv) => self.make(file, &cv),
+        match parse(&read(file)?, Content::open)? {
+            Content::Cv(cv) => {
+                if self.formats.contains(&Format::JsonResume) {
+                    for title in json_resume::write(&cv).1 {
+                        eprintln!("warning: {}: JSON Resume has no place for “{title}”", shown(file));
+                    }
+                }
+                self.make(file, &cv)
+            }
             Content::Letter(letter) => {
                 let prompts = letter.prompts();
                 if !prompts.is_empty() {
@@ -254,6 +265,10 @@ impl Builder {
             let (data, note) = match format {
                 Format::Pdf => self.pdf(doc)?,
                 Format::Docx => (doc.docx(&self.date), String::new()),
+                Format::JsonResume => match doc.clone().as_cv() {
+                    Some(cv) => (json_resume::write(cv).0.into_bytes(), String::new()),
+                    None => return Err("JSON Resume is only for CVs, and this is a letter".into()),
+                },
                 Format::Zip => (project::zip(doc, &self.date, &project::fonts(&doc.look().fonts())), String::new()),
             };
             let path = match &self.output {
@@ -265,6 +280,9 @@ impl Builder {
                 Output::Folder(folder) => folder.join(name(file, doc, format)),
                 Output::Beside => file.with_file_name(name(file, doc, format)),
             };
+            if path == file {
+                return Err("this would be replaced by its own output. Choose another place with --output".into());
+            }
             if !self.written.insert(path.clone()) {
                 return Err(format!("another file here was already written to {}", path.display()));
             }
@@ -300,9 +318,10 @@ fn read(file: &Path) -> Result<String, String> {
 /// Windows editors may add this, and JSON doesn't allow it.
 const BYTE_ORDER_MARK: char = '\u{feff}';
 
-fn parse(json: &str) -> Result<Content, String> {
+/// `read` is [`Content::from_json`], or [`Content::open`] to allow other formats too.
+fn parse(json: &str, read: fn(&str) -> Result<Content, LoadError>) -> Result<Content, String> {
     let json = json.trim_start_matches(BYTE_ORDER_MARK);
-    Content::from_json(json).map_err(|e| match e {
+    read(json).map_err(|e| match e {
         LoadError::NotCavy if Backup::is_backup(json) => {
             "this is a backup of several documents. Open it in Cavy and save the one you want as a Cavy file".into()
         }
@@ -320,7 +339,7 @@ fn name(file: &Path, doc: &impl Doc, format: Format) -> String {
         Some(name) if !is_dash(file) => {
             let name = name.to_string_lossy();
             let name = name.strip_suffix(".json").unwrap_or(&name);
-            name.strip_suffix(".cavy").unwrap_or(name).to_owned()
+            name.strip_suffix(".cavy").or_else(|| name.strip_suffix(".resume")).unwrap_or(name).to_owned()
         }
         _ => doc.export_name(),
     };

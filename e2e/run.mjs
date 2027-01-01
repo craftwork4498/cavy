@@ -345,10 +345,22 @@ const tests = {
     const path = await download(page, () => file(page, "Save as a Cavy file"));
     assert.match(path, /My-CV\.cavy\.json$/);
     const other = await open();
-    const [chooser] = await Promise.all([other.waitForEvent("filechooser"), choose(other, "Open a Cavy file")]);
+    const [chooser] = await Promise.all([other.waitForEvent("filechooser"), choose(other, "Open a file")]);
     await chooser.setFiles(path);
     await other.waitForFunction(() => document.querySelector("#name")?.value === "Round Trip");
     assert.deepEqual(await saved(other), JSON.parse(readFileSync(path, "utf8")));
+
+    // To another tool's format and back.
+    await page.getByRole("button", { name: "Text", exact: true }).click();
+    await page.locator("#s6-title").fill("Notes");
+    await page.locator("#s6-text").fill("Something");
+    const resume = await download(page, () => file(page, "Download as JSON Resume"));
+    assert.match(resume, /\.resume\.json$/);
+    assert.equal(JSON.parse(readFileSync(resume, "utf8")).basics.name, "Round Trip");
+    await page.getByText("left out: Notes.").waitFor();
+    await other.locator("input[type=file]").setInputFiles(resume);
+    await other.waitForFunction(() => document.querySelector("#doc-title")?.value !== "My CV");
+    assert.equal(await other.locator("#name").inputValue(), "Round Trip");
 
     const bad = join(temp, "bad.json");
     writeFileSync(bad, "{}");
@@ -790,7 +802,7 @@ const tests = {
     await page.locator("input[type=file]").setInputFiles(backup);
     await page.getByText("already here").waitFor();
     const other = await open();
-    const [chooser] = await Promise.all([other.waitForEvent("filechooser"), choose(other, "Open a Cavy file")]);
+    const [chooser] = await Promise.all([other.waitForEvent("filechooser"), choose(other, "Open a file")]);
     await chooser.setFiles(backup);
     await other.getByText("Added 2 documents").waitFor();
     assert.deepEqual((await titles(other)).sort(), ["My CV", "Second"]);

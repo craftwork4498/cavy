@@ -32,6 +32,15 @@ impl Content {
         Content::from_value(serde_json::from_str(json).map_err(|_| LoadError::NotCavy)?)
     }
 
+    /// Read a file of either kind, or a CV from another tool in JSON Resume.
+    pub fn open(json: &str) -> Result<Content, LoadError> {
+        let json = serde_json::from_str(json).map_err(|_| LoadError::NotCavy)?;
+        match crate::json_resume::read(&json) {
+            Some(cv) => Ok(Content::Cv(cv)),
+            None => Content::from_value(json),
+        }
+    }
+
     fn from_value(json: Value) -> Result<Content, LoadError> {
         let is_letter = json["format"] == letter::FORMAT;
         if !is_letter && json["format"] != model::FORMAT {

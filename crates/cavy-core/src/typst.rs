@@ -281,7 +281,7 @@ fn bullets<'a>(
 }
 
 /// Split a list at its commas, except inside brackets: "C++, Go (chi, sqlc)".
-fn split_items(items: &str) -> Vec<String> {
+pub(crate) fn split_items(items: &str) -> Vec<String> {
     let mut out = vec![String::new()];
     let mut depth = 0u32;
     for c in items.chars() {

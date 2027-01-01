@@ -165,7 +165,7 @@ impl Work<'_> {
     }
 
     fn find(&mut self, json: &str) -> Result<Vec<Found>, String> {
-        let doc = parse(json)?;
+        let doc = parse(json, cavy_core::Content::from_json)?;
         let texts = strings(json.trim_start_matches(BYTE_ORDER_MARK));
         let skipped = json.len() - json.trim_start_matches(BYTE_ORDER_MARK).len();
         let mut found = vec![];

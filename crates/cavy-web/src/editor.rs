@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use cavy_core::prose::{self, Edit, Passage};
-use cavy_core::{Body, Cv, Doc, Letter, project};
+use cavy_core::{Body, Cv, Doc, Letter, json_resume, project};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
@@ -45,6 +45,11 @@ pub trait Editable: Doc {
         false
     }
 
+    /// More formats, for the File menu.
+    fn exports(_: App, _: Store<Self>) -> AnyView {
+        ().into_any()
+    }
+
     /// Items for the File menu.
     fn menu(_: App, _: Store<Self>) -> AnyView {
         ().into_any()
@@ -78,6 +83,21 @@ impl Editable for Cv {
             folded |= item.is_some_and(std::mem::take);
         }
         folded
+    }
+
+    fn exports(app: App, store: Store) -> AnyView {
+        view! {
+            <button type="button" title="For other CV tools. It has no bold, links or design." on:click=move |_| {
+                close_menus(None);
+                let (name, (json, left_out)) =
+                    store.doc.with_untracked(|cv| (cv.export_name(), json_resume::write(cv)));
+                download(&format!("{name}.resume.json"), json.as_bytes(), "application/json");
+                if !left_out.is_empty() {
+                    app.say(format!("JSON Resume has no place for some sections, so these were left out: {}.", left_out.join(", ")));
+                }
+            }>"Download as JSON Resume"</button>
+        }
+        .into_any()
     }
 
     fn menu(app: App, store: Store) -> AnyView {
@@ -330,6 +350,7 @@ fn toolbar<D: Editable>(
                         on:click=move |_| { close_menus(None); try_export(Format::Word); }>"Download for Word (.docx)"</button>
                     {item("Save as a Cavy file", Box::new(save_file))}
                     {item("Download Typst project (zip)", Box::new(save_zip))}
+                    {D::exports(app, store)}
                     <hr />
                     {theme_button()}
                     <a href="licences.html" target="_blank" on:click=move |_| close_menus(None)>"Open source licences"</a>

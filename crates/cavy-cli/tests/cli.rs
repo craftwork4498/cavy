@@ -74,6 +74,20 @@ fn chooses_the_format_from_the_name() {
 }
 
 #[test]
+fn reads_and_writes_json_resume() {
+    let dir = folder("resume");
+    let (code, _, err) = cavy(&dir, "build cv.cavy.json -f json-resume", "");
+    assert_eq!((code, err.as_str()), (0, "wrote cv.resume.json\n"));
+    let (code, _, err) = cavy(&dir, "build cv.resume.json", "");
+    assert_eq!((code, err.as_str()), (0, "wrote cv.pdf (1 page)\n"));
+    let (code, _, err) = cavy(&dir, "build cv.resume.json -f json-resume", "");
+    assert!(code == 1 && err.contains("its own output"), "{err}");
+    let (code, _, err) = cavy(&dir, "build letter.cavy.json -o letter.resume.json", "");
+    assert!(code == 1 && err.contains("only for CVs"), "{err}");
+    assert!(!dir.join("letter.resume.json").exists());
+}
+
+#[test]
 fn dates_letters() {
     let dir = folder("date");
     let docx = |date: &str| Letter::starter().docx(date);

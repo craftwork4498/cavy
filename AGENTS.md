@@ -20,7 +20,7 @@ It shows the latest release, not `main`. Version 1 of the file and link formats 
 
 | Path | What |
 |------|------|
-| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), spelling and grammar (`prose.rs`, `spell.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), design options (`look.rs`), share codec, zip. No browser code |
+| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), JSON Resume (`json_resume.rs`), spelling and grammar (`prose.rs`, `spell.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), design options (`look.rs`), share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
 | `crates/cavy-speller` | The spelling checker as plain wasm, also called by `worker.js`, and only when asked for |
@@ -109,7 +109,7 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
 - **Field ids are shared.** `typst.rs` in `cavy-core` names fields by their id in the
   form, such as `s0-e1-title`. Change both together, and pass text to the design with
   `content`, not `string`, or clicks on it won't find its field.
-- **A new field needs adding to the Word export too.** `docx.rs` doesn't use the Typst
+- **A new field needs adding to the Word export and JSON Resume too.** They don't use the Typst
   files, so nothing fails if it is left out.
 - **A new font** needs its files and licence in `template/fonts`, and adding to `look.rs`,
   `project.rs` and `licences/index.json`.
