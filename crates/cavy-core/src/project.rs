@@ -4,30 +4,41 @@ use std::io::{Cursor, Write};
 
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
+use crate::look::Font;
 use crate::model::Doc;
 
-/// Fonts in `template/fonts`, which the browser fetches separately.
-pub const FONTS: [&str; 4] =
-    ["NotoSans-Regular.ttf", "NotoSans-Bold.ttf", "NotoSans-Italic.ttf", "NotoSans-BoldItalic.ttf"];
-
-/// The files in [`FONTS`], with their names.
+/// The files of these fonts, with their names. The browser fetches them separately.
 #[cfg(feature = "fonts")]
-pub fn fonts() -> Vec<(&'static str, Vec<u8>)> {
-    const DATA: [&[u8]; 4] = [
-        include_bytes!("../template/fonts/NotoSans-Regular.ttf"),
-        include_bytes!("../template/fonts/NotoSans-Bold.ttf"),
-        include_bytes!("../template/fonts/NotoSans-Italic.ttf"),
-        include_bytes!("../template/fonts/NotoSans-BoldItalic.ttf"),
+pub fn fonts(fonts: &[Font]) -> Vec<(&'static str, Vec<u8>)> {
+    macro_rules! files {
+        ($($name:literal),*) => { [$(($name, include_bytes!(concat!("../template/fonts/", $name)) as &[u8])),*] };
+    }
+    let all = files![
+        "Carlito-Regular.ttf",
+        "Carlito-Bold.ttf",
+        "Carlito-Italic.ttf",
+        "Carlito-BoldItalic.ttf",
+        "LibertinusSerif-Regular.otf",
+        "LibertinusSerif-Bold.otf",
+        "LibertinusSerif-Italic.otf",
+        "LibertinusSerif-BoldItalic.otf"
     ];
-    FONTS.into_iter().zip(DATA.map(<[u8]>::to_vec)).collect()
+    let wanted = |name: &str| fonts.iter().any(|f| f.files().contains(&name));
+    all.into_iter().filter(|(name, _)| wanted(name)).map(|(name, data)| (name, data.to_vec())).collect()
 }
 
 const README: &str = include_str!("../template/README.md");
 const MISE: &str = include_str!("../template/mise.toml");
 const LICENSE: &str = include_str!("../template/LICENSE");
-const FONT_LICENSE: &str = include_str!("../template/fonts/OFL.txt");
 
-/// Build the zip. `fonts` holds a name from [`FONTS`] and the file's bytes.
+fn font_license(font: Font) -> (&'static str, &'static str) {
+    match font {
+        Font::Carlito => ("OFL-Carlito.txt", include_str!("../template/fonts/OFL-Carlito.txt")),
+        Font::Libertinus => ("OFL-Libertinus.txt", include_str!("../template/fonts/OFL-Libertinus.txt")),
+    }
+}
+
+/// Build the zip. `fonts` holds the name and bytes of each file of [`crate::Look::fonts`].
 pub fn zip(doc: &impl Doc, today: &str, fonts: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let root = doc.export_name();
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
@@ -46,6 +57,9 @@ pub fn zip(doc: &impl Doc, today: &str, fonts: &[(&str, Vec<u8>)]) -> Vec<u8> {
     for (name, data) in fonts {
         add(&format!("fonts/{name}"), data);
     }
-    add("fonts/OFL.txt", FONT_LICENSE.as_bytes());
+    for font in doc.look().fonts() {
+        let (name, text) = font_license(font);
+        add(&format!("fonts/{name}"), text.as_bytes());
+    }
     zip.finish().expect("writing to memory").into_inner()
 }

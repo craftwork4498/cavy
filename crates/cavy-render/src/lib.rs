@@ -24,14 +24,21 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(fonts: impl IntoIterator<Item = Vec<u8>>) -> Renderer {
-        let fonts: Vec<Font> = fonts.into_iter().flat_map(|data| Font::iter(Bytes::new(data))).collect();
-        Renderer {
+        let mut renderer = Renderer {
             library: LazyHash::new(Library::default()),
-            book: LazyHash::new(FontBook::from_fonts(&fonts)),
-            fonts,
+            book: LazyHash::new(FontBook::new()),
+            fonts: vec![],
             files: HashMap::new(),
             main: file_id("main.typ").expect("a valid path"),
-        }
+        };
+        renderer.add_fonts(fonts);
+        renderer
+    }
+
+    /// Fonts can be added at any time, as a document first needs them.
+    pub fn add_fonts(&mut self, fonts: impl IntoIterator<Item = Vec<u8>>) {
+        self.fonts.extend(fonts.into_iter().flat_map(|data| Font::iter(Bytes::new(data))));
+        self.book = LazyHash::new(FontBook::from_fonts(&self.fonts));
     }
 
     /// Replace the project with these files and lay it out. Unchanged files

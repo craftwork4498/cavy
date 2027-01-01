@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::library::Content;
+use crate::look::Look;
 use crate::prose::Spot;
 use crate::typst::File;
 
@@ -27,6 +28,9 @@ pub struct Cv {
     pub profile: String,
     #[serde(default)]
     pub sections: Vec<Section>,
+    /// How it looks, if that was changed.
+    #[serde(default, skip_serializing_if = "Look::is_default")]
+    pub look: Look,
     /// Whether the name and contact details belong to this CV alone, rather than
     /// following [`Details`]. Saved beside the CV in the browser, not in files.
     #[serde(skip)]
@@ -302,6 +306,7 @@ impl Cv {
                 section("Skills", Body::Skills { skills: vec![Skill::default()], columns: 0 }),
                 section("Interests", Body::default()),
             ],
+            look: Look::default(),
             own_details: false,
         }
     }
@@ -362,6 +367,8 @@ pub trait Doc: Clone + PartialEq + Serialize + Send + Sync + 'static {
     fn name(&mut self) -> &mut String;
     fn contact(&mut self) -> &mut Vec<String>;
     fn details(&self) -> Details;
+    fn look(&self) -> &Look;
+    fn look_mut(&mut self) -> &mut Look;
     fn own_details(&self) -> bool;
     fn set_own_details(&mut self, own: bool);
     fn into_content(self) -> Content;
@@ -405,6 +412,14 @@ impl Doc for Cv {
 
     fn details(&self) -> Details {
         Details { name: self.name.clone(), contact: self.contact.clone() }
+    }
+
+    fn look(&self) -> &Look {
+        &self.look
+    }
+
+    fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
     }
 
     fn own_details(&self) -> bool {

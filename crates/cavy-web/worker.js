@@ -2,14 +2,14 @@
 // (crates/cavy-worker), or the spelling checker (crates/cavy-speller) in a worker of its
 // own. Every request gets exactly one reply.
 //
-// In:  {type: "init", engine, size, fonts}, then {type: "svg" | "pdf", files}
+// In:  {type: "init", engine, size, fonts}, then {type: "svg" | "pdf", files, fonts}
 //      or {type: "init", engine, size, english}, then {type: "check", files}
 // Out: {type: "progress", value}, {type: "ready"}, {type: "svg", pages, marks},
 //      {type: "pdf", bytes}, {type: "check", found}, {type: "error", of, message}
 
 let engine; // The exports of a running instance.
 let module;
-let fonts;
+const fonts = new Map(); // By address.
 let english;
 let started;
 
@@ -31,6 +31,7 @@ self.onmessage = async ({ data }) => {
   }
   try {
     const calls = { svg: "render_svg", pdf: "render_pdf", check: "check" };
+    if (data.fonts) await addFonts(data.fonts);
     const bytes = run(calls[data.type], data.files);
     if (data.type === "check") {
       postMessage({ type: "check", found: new TextDecoder().decode(bytes) });
@@ -60,12 +61,7 @@ async function load(data) {
 
 async function init({ engine: url, size, fonts: urls = [], english: kind }) {
   english = kind;
-  const get = async (u) => {
-    const r = await fetch(u);
-    if (!r.ok) throw new Error(`${r.status} for ${u}`);
-    return r;
-  };
-  const loadFonts = Promise.all(urls.map(async (u) => new Uint8Array(await (await get(u)).arrayBuffer())));
+  const loadFonts = fetchFonts(urls);
   // A failure is dealt with where this is awaited. Until then, don't call it unhandled.
   loadFonts.catch(() => {});
   const response = await get(url);
@@ -88,8 +84,39 @@ async function init({ engine: url, size, fonts: urls = [], english: kind }) {
   module = await WebAssembly.compileStreaming(
     new Response(counted, { headers: { "Content-Type": "application/wasm" } }),
   );
-  fonts = await loadFonts;
+  await loadFonts;
   await start();
+}
+
+async function get(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status} for ${url}`);
+  return r;
+}
+
+// Fetch any fonts we don't have, then call `added` with each.
+async function fetchFonts(urls, added = () => {}) {
+  const wanted = urls.filter((u) => !fonts.has(u));
+  const data = await Promise.all(wanted.map(async (u) => new Uint8Array(await (await get(u)).arrayBuffer())));
+  wanted.forEach((u, i) => {
+    if (fonts.has(u)) return; // Another request fetched it meanwhile.
+    fonts.set(u, data[i]);
+    added(data[i]);
+  });
+}
+
+function addFont(font) {
+  write(font);
+  engine.add_font();
+}
+
+// A document may use a font that hasn't been needed before.
+async function addFonts(urls) {
+  try {
+    await fetchFonts(urls, addFont);
+  } catch {
+    throw new Error("the font couldn't be downloaded. Check your connection, then make any change to try again");
+  }
 }
 
 async function start() {
@@ -105,10 +132,7 @@ async function start() {
     write(new TextEncoder().encode(english));
     engine.start();
   }
-  for (const font of fonts) {
-    write(font);
-    engine.add_font();
-  }
+  for (const font of fonts.values()) addFont(font);
 }
 
 function write(bytes) {

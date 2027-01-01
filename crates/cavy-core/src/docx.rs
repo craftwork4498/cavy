@@ -10,6 +10,7 @@ use std::io::{Cursor, Write as _};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use crate::letter::Letter;
+use crate::look::{Layout, Look, hex};
 use crate::markup::{Inline, one_line, parse};
 use crate::model::*;
 
@@ -22,9 +23,59 @@ const RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const STYLES: &str = include_str!("docx/styles.xml");
 const NUMBERING: &str = include_str!("docx/numbering.xml");
 
-/// A4 with 18 mm margins, in twentieths of a point. Each heading's tab stop, in
-/// `styles.xml`, is at the right margin.
-const PAGE: &str = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1020" w:right="1020" w:bottom="1020" w:left="1020" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>"#;
+/// A4, in twentieths of a point.
+const PAGE_WIDTH: u32 = 11906;
+
+fn page(look: &Look) -> String {
+    let m = twentieths(look.margin);
+    format!(
+        r#"<w:sectPr><w:pgSz w:w="{PAGE_WIDTH}" w:h="16838"/><w:pgMar w:top="{m}" w:right="{m}" w:bottom="{m}" w:left="{m}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>"#
+    )
+}
+
+fn twentieths(mm: u8) -> u32 {
+    u32::from(mm) * 1440 * 10 / 254
+}
+
+/// The size of the main text in `styles.xml`, in points.
+const STYLES_SIZE: f64 = 10.0;
+
+/// `styles.xml` is for the usual look apart from the size, so put in what differs. A band of colour would need
+/// a table or a picture, so there the name is only coloured.
+fn styles(look: &Look) -> String {
+    let scale = |half_points: u32| (f64::from(half_points) * look.size / STYLES_SIZE).round();
+    let mut out = String::with_capacity(STYLES.len() + 200);
+    for (i, part) in STYLES.split(r#"w:val=""#).enumerate() {
+        let sized = out.ends_with("<w:sz ") || out.ends_with("<w:szCs ");
+        if i > 0 {
+            out.push_str(r#"w:val=""#);
+        }
+        match part.split_once('"').and_then(|(n, rest)| Some((n.parse().ok()?, rest))) {
+            Some((n, rest)) if sized => {
+                let _ = write!(out, "{}\"{rest}", scale(n));
+            }
+            _ => out.push_str(part),
+        }
+    }
+    // Each heading's dates end at the right margin.
+    let right = PAGE_WIDTH - 2 * twentieths(look.margin);
+    out = out.replace(r#"w:pos="9866""#, &format!(r#"w:pos="{right}""#)).replace("Calibri", look.font.in_word());
+    for style in ["Title", "Heading1"] {
+        let Some(at) = out.find(&format!(r#"w:styleId="{style}""#)) else { continue };
+        if let (Some(ink), Some(size)) = (look.ink(), out[at..].find("<w:sz ")) {
+            out.insert_str(at + size, &format!(r#"<w:color w:val="{}"/>"#, &hex(ink)[1..]));
+        }
+    }
+    if look.layout == Layout::Centred {
+        for style in ["Title", "Subtitle"] {
+            let Some(at) = out.find(&format!(r#"w:styleId="{style}""#)) else { continue };
+            if let Some(end) = out[at..].find("</w:pPr>") {
+                out.insert_str(at + end, r#"<w:jc w:val="center"/>"#);
+            }
+        }
+    }
+    out
+}
 
 pub fn cv(cv: &Cv) -> Vec<u8> {
     let mut out = Body::default();
@@ -50,7 +101,7 @@ pub fn cv(cv: &Cv) -> Vec<u8> {
         }
         out.xml.push_str(&body.xml);
     }
-    out.finish(&cv.name, "CV")
+    out.finish(&cv.name, "CV", &cv.look)
 }
 
 pub fn letter(letter: &Letter, today: &str) -> Vec<u8> {
@@ -70,7 +121,7 @@ pub fn letter(letter: &Letter, today: &str) -> Vec<u8> {
     out.paragraphs(&letter.filled_body());
     out.paragraph("Closing", |p| p.text(&letter.closing(), ""));
     out.paragraph("Signature", |p| p.text(&letter.name, "<w:b/>"));
-    out.finish(&letter.name, "Cover Letter")
+    out.finish(&letter.name, "Cover Letter", &letter.look)
 }
 
 fn section_body(body: &crate::model::Body, out: &mut Body) {
@@ -257,12 +308,13 @@ impl Body {
         }
     }
 
-    fn finish(self, name: &str, kind: &str) -> Vec<u8> {
+    fn finish(self, name: &str, kind: &str, look: &Look) -> Vec<u8> {
         let document = format!(
             r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>
-{}{PAGE}</w:body></w:document>"#,
-            self.xml
+{}{}</w:body></w:document>"#,
+            self.xml,
+            page(look)
         );
         let mut rels = String::from(
             r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -290,7 +342,7 @@ impl Body {
             ("_rels/.rels", RELS),
             ("docProps/core.xml", &core),
             ("word/document.xml", &document),
-            ("word/styles.xml", STYLES),
+            ("word/styles.xml", &styles(look)),
             ("word/numbering.xml", NUMBERING),
             ("word/_rels/document.xml.rels", &rels),
         ] {
@@ -453,5 +505,27 @@ mod tests {
             read(&cv(&empty));
         }
         read(&letter(&Letter { body: String::new(), ..Letter::starter() }, ""));
+    }
+
+    #[test]
+    fn follows_the_look() {
+        let usual = part(&cv(&Cv::example()), "word/styles.xml");
+        assert!(usual.contains(r#"<w:sz w:val="21"/>"#) && usual.contains("Calibri"));
+        assert_eq!(styles(&Look { size: STYLES_SIZE, ..Look::default() }), STYLES);
+        let look = Look {
+            layout: Layout::Centred,
+            font: crate::look::Font::Libertinus,
+            size: 11.0,
+            margin: 13,
+            accent: Some([0x1f, 0x4e, 0x79]),
+        };
+        let docx = cv(&Cv { look, ..Cv::example() });
+        let styles = part(&docx, "word/styles.xml");
+        roxmltree::Document::parse(&styles).unwrap();
+        for has in [r#"w:ascii="Cambria""#, r#"<w:sz w:val="22"/>"#, r#"w:pos="10432""#, r#"w:jc w:val="center""#] {
+            assert!(styles.contains(has), "{has}");
+        }
+        assert_eq!(styles.matches(r#"<w:color w:val="1f4e79"/>"#).count(), 2);
+        assert!(part(&docx, "word/document.xml").contains(r#"w:left="737""#));
     }
 }

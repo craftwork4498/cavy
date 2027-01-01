@@ -7,9 +7,9 @@ you can keep editing your CV or cover letter without Cavy.
 |------|------------|
 | `main.typ` | Your name and contact details. For a CV, also your profile and the order of sections. For a letter, all of its text |
 | `content/*.typ` | The text of each section (CVs only) |
-| `cv.typ` | The design: spacing, headings and fonts |
+| `cv.typ` | The design: spacing, headings and fonts. The layout, font, sizes and colour are options, which you can set in `main.typ` |
 | `letter.typ` | The layout of a letter (letters only) |
-| `fonts/` | Noto Sans, the font used, with its licence |
+| `fonts/` | The fonts used, with their licences |
 | `data.cavy.json` | Your document as data, including anything you hid. Open this in Cavy to edit it there again |
 | `mise.toml` | Typst version and build commands, for local use only |
 
@@ -47,5 +47,5 @@ typst compile --font-path fonts main.typ
 ## Licence
 
 The design is under the MIT License (see `LICENSE`). What you write is yours, and doesn't
-need to include the licence or any credit. Noto Sans is under the SIL Open Font
-License (see `fonts/OFL.txt`).
+need to include the licence or any credit. The fonts are under the SIL Open Font
+License (see the `OFL` files in `fonts/`).

@@ -79,4 +79,4 @@ grep -q '<base href="../" />' "$out/share/index.html"
 	sed -e '1,/^OPEN SOURCE/d' -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' ../cavy-cli/THIRD-PARTY-LICENSES.txt | sed '1,2d'
 	printf '</pre>\n</main>\n</body>\n</html>\n'
 } > "$out/licences.html"
-grep -q 'Noto Sans' "$out/licences.html"
+grep -q 'Carlito' "$out/licences.html"

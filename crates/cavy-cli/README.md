@@ -98,4 +98,4 @@ of both files add up. For `english`, the option on the command line wins, then `
 ## Licence
 
 MIT. The fonts and libraries inside have their own licences, such as the SIL Open Font
-License for Noto Sans. `cavy licenses` shows them all.
+License for Carlito. `cavy licenses` shows them all.

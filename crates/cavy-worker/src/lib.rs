@@ -29,7 +29,7 @@ pub extern "C" fn output() -> *const u8 {
     OUTPUT.lock().unwrap().as_ptr()
 }
 
-/// Add the input as a font. Call before the first render.
+/// Add the input as a font, for the next render.
 #[unsafe(no_mangle)]
 pub extern "C" fn add_font() {
     FONTS.lock().unwrap().push(std::mem::take(&mut INPUT.lock().unwrap()));
@@ -59,7 +59,11 @@ fn compile() -> Result<PagedDocument, String> {
     let input = std::mem::take(&mut *INPUT.lock().unwrap());
     let files: Vec<(String, String)> = serde_json::from_slice(&input).map_err(|e| e.to_string())?;
     let mut renderer = RENDERER.lock().unwrap();
-    let renderer = renderer.get_or_insert_with(|| Renderer::new(std::mem::take(&mut *FONTS.lock().unwrap())));
+    let renderer = renderer.get_or_insert_with(|| Renderer::new([]));
+    let fonts = std::mem::take(&mut *FONTS.lock().unwrap());
+    if !fonts.is_empty() {
+        renderer.add_fonts(fonts);
+    }
     renderer.compile(files.iter().map(|(path, text)| (path.as_str(), text.as_str())))
 }
 

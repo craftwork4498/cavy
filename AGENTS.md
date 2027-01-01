@@ -20,12 +20,12 @@ It shows the latest release, not `main`. Version 1 of the file and link formats 
 
 | Path | What |
 |------|------|
-| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), spelling and grammar (`prose.rs`, `spell.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), share codec, zip. No browser code |
+| `crates/cavy-core` | Data model, Markdown subset, Typst generator, Word writer (`docx.rs`), spelling and grammar (`prose.rs`, `spell.rs`), copying and linking between CVs (`copy.rs`, `links.rs`), design options (`look.rs`), share codec, zip. No browser code |
 | `crates/cavy-render` | Runs Typst over in-memory files; tests from CV data to finished pages |
 | `crates/cavy-worker` | `cavy-render` as plain wasm, called by `worker.js` |
 | `crates/cavy-speller` | The spelling checker as plain wasm, also called by `worker.js`, and only when asked for |
 | `crates/cavy-cli` | The `cavy` command, which is also its crate's name. `config.rs` reads `cavy.toml`. Its README is what crates.io shows |
-| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `spelling.rs` the spelling dialog; `follow.rs` links the form and the preview |
+| `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `look.rs` the design card; `spelling.rs` the spelling dialog; `follow.rs` links the form and the preview |
 | `crates/cavy-core/template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
 | `scripts/post-build.sh` | Run by trunk: builds the engine and the spelling checker, and adds `/share/` |
 | `licences/` | Licences that libraries leave out, and what to do when the check fails. `scripts/licences.mjs` writes the full list |
@@ -111,6 +111,8 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
   `content`, not `string`, or clicks on it won't find its field.
 - **A new field needs adding to the Word export too.** `docx.rs` doesn't use the Typst
   files, so nothing fails if it is left out.
+- **A new font** needs its files and licence in `template/fonts`, and adding to `look.rs`,
+  `project.rs` and `licences/index.json`.
 - **Published crates can only use files inside their own folder.** That is why `template/` is
   in `cavy-core`. `mise run release:check` finds mistakes. See `docs/releasing.md`.
 - **The fonts and the spelling checker are behind the `fonts` and `spell` features of

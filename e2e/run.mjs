@@ -106,7 +106,7 @@ async function audit(page, screen, part) {
   await page.setViewportSize({ width: 1400, height: 900 });
   return found;
 }
-const file = (page, name) => page.locator("summary").click().then(() => page.locator(".menu-items").getByRole("button", { name }).click());
+const file = (page, name) => page.locator(".menu summary").click().then(() => page.locator(".menu-items").getByRole("button", { name }).click());
 
 async function download(page, action) {
   const [d] = await Promise.all([page.waitForEvent("download"), action()]);
@@ -207,6 +207,50 @@ const tests = {
     await page.locator("#s0-e0-r0-b1").selectText();
     await page.keyboard.press("Control+b");
     assert.equal((await bullets())[1], "**four**");
+  },
+
+  async "choose a design"() {
+    const page = await open();
+    await choose(page, "Start from the example");
+    await rendered(page);
+    await page.locator("#look").click();
+    await page.locator("#look-banner").check();
+    await page.locator("#look-teal").check();
+    await page.locator("#look-size").selectOption("11");
+    await page.locator("#look-margin").selectOption("13");
+    assert.ok(!requests.some((r) => r.includes("LibertinusSerif")), "fetched a font nobody chose");
+    await page.locator("#look-font").selectOption("libertinus-serif");
+    assert.deepEqual((await saved(page)).look, { layout: "banner", accent: "#0f766e", size: 11, margin: 13, font: "libertinus-serif" });
+    const fontsIn = (pdf) => execFileSync("pdffonts", [pdf], { encoding: "utf8" });
+    let pdf = await download(page, () => page.getByRole("button", { name: "Download PDF" }).click());
+    assert.match(fontsIn(pdf), /LibertinusSerif/);
+    assert.ok(requests.some((r) => r.includes("fonts/LibertinusSerif-Regular.otf")));
+    await page.waitForFunction(() => !document.querySelector(".preview .problem"));
+    await page.waitForTimeout(500);
+    assert.deepEqual(await audit(page, "design"), []);
+    await page.screenshot({ path: join(shots, "design.png") });
+
+    // The zip has the font and its licence.
+    const zip = await download(page, () => file(page, "Download Typst project"));
+    const names = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" });
+    for (const name of ["LibertinusSerif-Regular.otf", "OFL-Libertinus.txt", "Carlito-Regular.ttf"]) assert.ok(names.includes(name), name);
+
+    // Undoing keeps the card open. A colour of your own, then back to the start.
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.waitForFunction(() => document.querySelector("#look-font").value === "carlito");
+    assert.ok(await page.locator("#look-font").isVisible());
+    await page.locator("#look-own").check();
+    await page.locator("#look-accent").fill("#ffff00");
+    assert.equal((await saved(page)).look.accent, "#ffff00");
+    // A letter started from here looks the same.
+    await file(page, "Write a cover letter");
+    await page.locator("#company").waitFor();
+    assert.equal((await saved(page)).look.layout, "banner");
+    await page.locator("#look").click();
+    await page.locator("#look-reset").click();
+    await page.waitForFunction(() => document.activeElement.id === "look");
+    assert.equal((await saved(page)).look, undefined);
+    assert.ok(await page.locator("#look-classic").isChecked());
   },
 
   async "hide single bullets"() {
@@ -918,7 +962,7 @@ const tests = {
     }
 
     // Menus close when left, and Escape returns to their button.
-    const menu = page.locator("summary");
+    const menu = page.locator(".menu summary");
     await menu.focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
@@ -1028,7 +1072,7 @@ const tests = {
     await page.getByRole("link", { name: "Open source licences" }).click();
     await page.getByRole("heading", { name: "Open source licences" }).waitFor();
     const text = await page.locator("pre").textContent();
-    for (const part of ["Noto Sans", "https://citationstyles.org/", "leptos 0.", "typst 0.", "<dave@rutrum.net>"]) assert.ok(text.includes(part), part);
+    for (const part of ["Carlito", "https://citationstyles.org/", "leptos 0.", "typst 0.", "<dave@rutrum.net>"]) assert.ok(text.includes(part), part);
     await page.screenshot({ path: join(shots, "licences.png") });
     await page.setViewportSize({ width: 320, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "the page scrolls sideways");
@@ -1056,7 +1100,7 @@ const tests = {
     await page.screenshot({ path: join(shots, "hidden-section.png") });
     found.push(...(await audit(page, "CV with a hidden section")));
     // The open menu covers the form, as it should, but not the header's own buttons.
-    await page.locator("summary").click();
+    await page.locator(".menu summary").click();
     found.push(...(await audit(page, "CV with the menu open", "header")));
     // Some systems have wide fonts, which wrap the buttons. Spacing does the same anywhere.
     for (const spacing of ["", "2px"]) {

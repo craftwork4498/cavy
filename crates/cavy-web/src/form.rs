@@ -12,6 +12,7 @@ use crate::documents::title_or;
 use crate::editor::Editable;
 use crate::fields::*;
 use crate::library;
+use crate::look::look_card;
 use crate::store::{At, Store};
 
 const FORMATTING: &str = "**bold**, *italic* and [links](https://example.com) work here and in bullets.";
@@ -122,6 +123,7 @@ fn contents(store: Store, copying: Copying) -> impl IntoView {
     view! {
             <form autocomplete="off" on:submit=|e| e.prevent_default()>
                 {details(store, &cv)}
+                {look_card(store)}
                 {sections_head(store, &cv.sections)}
                 {cv.sections.into_iter().enumerate().map(|(i, s)| section(store, others.clone(), i, len, s, sections.clone())).collect_view()}
                 <div class="card add-section">

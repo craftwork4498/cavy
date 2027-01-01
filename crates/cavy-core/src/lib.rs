@@ -5,6 +5,7 @@ pub mod docx;
 pub mod letter;
 pub mod library;
 pub mod links;
+pub mod look;
 pub mod markup;
 pub mod model;
 pub mod places;
@@ -17,4 +18,5 @@ pub mod typst;
 
 pub use letter::Letter;
 pub use library::{Backup, Content, Document};
+pub use look::Look;
 pub use model::{Body, Cv, Details, Doc, Employer, Entry, LoadError, Role, Section, Skill};

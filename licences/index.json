@@ -10,9 +10,14 @@
   },
   "extras": [
     {
-      "title": "Noto Sans",
-      "about": "The font in every document. SIL Open Font License 1.1.",
-      "file": "../crates/cavy-core/template/fonts/OFL.txt"
+      "title": "Carlito",
+      "about": "The usual font of documents. SIL Open Font License 1.1.",
+      "file": "../crates/cavy-core/template/fonts/OFL-Carlito.txt"
+    },
+    {
+      "title": "Libertinus Serif",
+      "about": "A font that documents can use. SIL Open Font License 1.1.",
+      "file": "../crates/cavy-core/template/fonts/OFL-Libertinus.txt"
     },
     {
       "title": "Typst",

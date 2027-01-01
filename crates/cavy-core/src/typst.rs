@@ -61,6 +61,7 @@ impl File {
 pub fn files(cv: &Cv) -> Vec<File> {
     let mut main = String::from("#import \"cv.typ\"\n\n#show: cv.conf.with(\n");
     details(&cv.name, &cv.contact, &mut main);
+    cv.look.arguments(&mut main);
     if !blank(&cv.profile) {
         let _ = writeln!(main, "  profile: [{}],", mark("profile", &to_typst(&cv.profile)));
     }
@@ -116,6 +117,7 @@ fn content(id: &str, text: &str) -> String {
 pub fn letter_files(letter: &Letter, today: &str) -> Vec<File> {
     let mut main = String::from("#import \"letter.typ\"\n\n#show: letter.conf.with(\n");
     details(&letter.name, &letter.contact, &mut main);
+    letter.look.arguments(&mut main);
     let address = letter.address.lines().enumerate().map(|(i, line)| (format!("address:{i}"), line));
     let recipient = [("recipient".into(), letter.recipient.as_str()), ("company".into(), &letter.company)];
     let recipient = recipient.into_iter().chain(address);

@@ -60,6 +60,8 @@ pub struct Store<D: Doc = Cv> {
     /// Linked items as last saved here, to carry only changes to other CVs.
     linked: StoredValue<BTreeMap<String, Piece>>,
     memory: StoredValue<library::Memory>,
+    /// Whether the design card is open, which rebuilding the form would forget.
+    pub design_open: RwSignal<bool>,
     /// What is being dragged: a list's id and an index into it.
     pub dragged: StoredValue<Option<(String, usize)>>,
 }
@@ -101,6 +103,7 @@ impl<D: Doc> Store<D> {
             title: RwSignal::new(title),
             target: StoredValue::new(target),
             shared: StoredValue::new(library::details().unwrap_or_default()),
+            design_open: RwSignal::new(false),
             dragged: StoredValue::new(None),
         }
     }

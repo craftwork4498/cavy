@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::library::Content;
+use crate::look::Look;
 use crate::markup::one_line;
 use crate::model::{Details, Doc, LoadError, VERSION, file_stem};
 use crate::prose::Spot;
@@ -53,6 +54,9 @@ pub struct Letter {
     pub closing: String,
     #[serde(default)]
     pub body: String,
+    /// How it looks, if that was changed.
+    #[serde(default, skip_serializing_if = "Look::is_default")]
+    pub look: Look,
     /// As [`crate::Cv::own_details`].
     #[serde(skip)]
     pub own_details: bool,
@@ -74,6 +78,7 @@ impl Letter {
             greeting: String::new(),
             closing: String::new(),
             body: STARTER.into(),
+            look: Look::default(),
             own_details: false,
         }
     }
@@ -214,6 +219,14 @@ impl Doc for Letter {
 
     fn details(&self) -> Details {
         Details { name: self.name.clone(), contact: self.contact.clone() }
+    }
+
+    fn look(&self) -> &Look {
+        &self.look
+    }
+
+    fn look_mut(&mut self) -> &mut Look {
+        &mut self.look
     }
 
     fn own_details(&self) -> bool {

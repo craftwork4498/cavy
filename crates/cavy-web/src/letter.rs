@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use crate::browser::today;
 use crate::fields::*;
 use crate::form::own_details;
+use crate::look::look_card;
 use crate::store::{At, Store};
 
 pub fn letter_form(store: Store<Letter>) -> impl IntoView {
@@ -83,6 +84,7 @@ fn contents(store: Store<Letter>) -> impl IntoView {
                 <h2>"About you"</h2>
                 {details}
             </section>
+            {look_card(store)}
         </form>
     }
 }

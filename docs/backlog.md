@@ -104,8 +104,8 @@ template.
 
 ## Later
 
-- [ ] Design options: font, text size, margins, accent colour
-- [ ] More templates
+- [x] Design options: font, text size, margins, accent colour
+- [x] More templates: two more layouts
 - [ ] Offline use (service worker)
 - [ ] JSON Resume import and export
 - [ ] Writing hints, such as very long bullets or a CV over two pages

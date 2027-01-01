@@ -12,7 +12,7 @@ macro_rules! original {
 }
 
 fn renderer() -> Renderer {
-    Renderer::new(cavy_core::project::fonts().into_iter().map(|(_, data)| data))
+    Renderer::new(cavy_core::project::fonts(&cavy_core::look::Font::ALL).into_iter().map(|(_, data)| data))
 }
 
 fn render(r: &mut Renderer, doc: &impl Doc) -> PagedDocument {
@@ -389,4 +389,32 @@ fn letter_fields_are_found_on_the_page() {
         ("name", None),
     ];
     assert_eq!(found, want.map(|(f, l)| (f.to_owned(), l)));
+}
+
+#[test]
+fn every_look_has_the_same_text_and_its_own_font() {
+    use cavy_core::look::{Font, Layout, Look};
+    fn fonts(frame: &Frame, out: &mut std::collections::BTreeSet<String>) {
+        for (_, item) in frame.items() {
+            match item {
+                FrameItem::Group(g) => fonts(&g.frame, out),
+                FrameItem::Text(t) => drop(out.insert(t.font.info().family.clone())),
+                _ => {}
+            }
+        }
+    }
+    let mut r = renderer();
+    let usual = text(&render(&mut r, &Cv::example()));
+    for layout in Layout::ALL {
+        for font in Font::ALL {
+            let look = Look { layout, font, size: 9.5, margin: 13, accent: Some([255, 255, 0]) };
+            let doc = render(&mut r, &Cv { look: look.clone(), ..Cv::example() });
+            assert_eq!(text(&doc), usual, "{look:?}");
+            let mut used = Default::default();
+            doc.pages().iter().for_each(|p| fonts(&p.frame, &mut used));
+            assert!(used.contains(font.family()), "{look:?} used {used:?}");
+            render(&mut r, &Cv { look: look.clone(), ..Cv::blank() });
+            render(&mut r, &Letter { look, ..Letter::starter() });
+        }
+    }
 }

@@ -12,6 +12,7 @@ mod follow;
 mod form;
 mod letter;
 mod library;
+mod look;
 mod preview;
 mod spelling;
 mod store;

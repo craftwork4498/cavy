@@ -181,7 +181,7 @@ const parts = [
   wrap("Each with the licence we use it under. A few only help to build the others. None has been changed, and the address beside each, or https://crates.io, has its source code."),
   rows.join("\n"),
   heading("4. LICENCES OF THE LIBRARIES"),
-  wrap("Typst's own fonts (Libertinus, New Computer Modern and DejaVu) are mentioned in one of its notices, but are not included in Cavy."),
+  wrap("Typst's notices also mention its own fonts. Of those, Cavy includes only Libertinus Serif."),
   ...[...texts].map(([text, ids]) => `--- ${wrap(ids.join(", "))} ---\n\n${text}`),
 ];
 const result = parts.join("\n\n") + "\n";

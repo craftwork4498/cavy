@@ -9,7 +9,7 @@ use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use cavy_core::{Backup, Content, Doc, model::LoadError, project};
+use cavy_core::{Backup, Content, Doc, look::Font, model::LoadError, project};
 use cavy_render::{Renderer, pdf};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -254,7 +254,7 @@ impl Builder {
             let (data, note) = match format {
                 Format::Pdf => self.pdf(doc)?,
                 Format::Docx => (doc.docx(&self.date), String::new()),
-                Format::Zip => (project::zip(doc, &self.date, &project::fonts()), String::new()),
+                Format::Zip => (project::zip(doc, &self.date, &project::fonts(&doc.look().fonts())), String::new()),
             };
             let path = match &self.output {
                 Output::Stdout => {
@@ -278,7 +278,7 @@ impl Builder {
     }
 
     fn pdf(&mut self, doc: &impl Doc) -> Result<(Vec<u8>, String), String> {
-        let fonts = || Renderer::new(project::fonts().into_iter().map(|(_, data)| data));
+        let fonts = || Renderer::new(project::fonts(&Font::ALL).into_iter().map(|(_, data)| data));
         let files = doc.typst_files(&self.date);
         let files = files.iter().map(|f| (f.path.as_str(), f.text.as_str()));
         let document = self.renderer.get_or_insert_with(fonts).compile(files)?;

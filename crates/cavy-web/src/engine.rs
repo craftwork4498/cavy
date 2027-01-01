@@ -1,8 +1,8 @@
 //! Talks to the Typst engine in `worker.js`.
 
 use cavy_core::Doc;
+use cavy_core::look::Font;
 use cavy_core::places::{Area, Mark, Place, places};
-use cavy_core::project::FONTS;
 use cavy_core::typst::File;
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
@@ -19,6 +19,19 @@ pub enum Status {
     Failed,
 }
 
+/// What one render needs.
+#[derive(Clone, Default)]
+struct Job {
+    files: Vec<File>,
+    fonts: Vec<Font>,
+}
+
+impl Job {
+    fn new(doc: &impl Doc) -> Job {
+        Job { files: doc.typst_files(&today()), fonts: doc.look().fonts() }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Engine {
     pub status: RwSignal<Status>,
@@ -32,7 +45,7 @@ pub struct Engine {
     pub pdf: RwSignal<Option<String>>,
     worker: StoredValue<Option<Worker>, LocalStorage>,
     /// A newer version to render once the current one is done.
-    next: StoredValue<Option<Vec<File>>>,
+    next: StoredValue<Option<Job>>,
     /// The files being rendered.
     current: StoredValue<Vec<File>>,
     /// The render under way is of a document no longer shown.
@@ -63,11 +76,9 @@ impl Engine {
     }
 
     fn launch(self) -> Option<()> {
-        let fonts = js_sys::Array::new();
-        for font in FONTS {
-            fonts.push(&url(&format!("fonts/{font}"))?.into());
-        }
-        self.worker.set_value(Some(launch("engine", ("fonts", fonts.into()), move |data| self.receive(&data))?));
+        // The others only when a document uses them.
+        let fonts = font_urls(&[Font::default()]);
+        self.worker.set_value(Some(launch("engine", ("fonts", fonts), move |data| self.receive(&data))?));
         Some(())
     }
 
@@ -87,33 +98,33 @@ impl Engine {
     /// Render the preview. If one is already being made, only the newest
     /// request waits for it.
     pub fn render(self, doc: &impl Doc) {
-        let files = doc.typst_files(&today());
+        let job = Job::new(doc);
         if self.rendering.get_untracked() {
-            self.next.set_value(Some(files));
+            self.next.set_value(Some(job));
         } else {
             self.rendering.set(true);
-            self.send_svg(files);
+            self.send_svg(job);
         }
     }
 
-    fn send_svg(self, files: Vec<File>) {
-        self.send("svg", &files);
-        self.current.set_value(files);
+    fn send_svg(self, job: Job) {
+        self.send("svg", &job);
+        self.current.set_value(job.files);
     }
 
     pub fn download_pdf(self, doc: &impl Doc) {
         if self.pdf.get_untracked().is_none() {
             self.pdf.set(Some(format!("{}.pdf", doc.export_name())));
-            self.send("pdf", &doc.typst_files(&today()));
+            self.send("pdf", &Job::new(doc));
         }
     }
 
-    fn send(self, kind: &str, files: &[File]) {
-        let files: Vec<_> = files.iter().map(|f| (&f.path, &f.text)).collect();
+    fn send(self, kind: &str, job: &Job) {
+        let files: Vec<_> = job.files.iter().map(|f| (&f.path, &f.text)).collect();
         let files = serde_json::to_string(&files).expect("strings serialise");
         self.worker.with_value(|w| {
             if let Some(w) = w {
-                post(w, &[("type", kind.into()), ("files", files.as_str().into())]);
+                post(w, &[("type", kind.into()), ("files", files.as_str().into()), ("fonts", font_urls(&job.fonts))]);
             }
         });
     }
@@ -173,7 +184,7 @@ impl Engine {
         let mut next = None;
         self.next.update_value(|n| next = n.take());
         match next {
-            Some(files) => self.send_svg(files),
+            Some(job) => self.send_svg(job),
             None => self.rendering.set(false),
         }
     }
@@ -181,6 +192,11 @@ impl Engine {
 
 fn url(path: &str) -> Option<String> {
     Some(Url::new_with_base(path, &document().base_uri().ok()??).ok()?.href())
+}
+
+fn font_urls(fonts: &[Font]) -> JsValue {
+    let files = fonts.iter().flat_map(|f| f.files());
+    files.filter_map(|name| Some(JsValue::from(url(&format!("fonts/{name}"))?))).collect::<js_sys::Array>().into()
 }
 
 /// Start `worker.js` with one of the wasm modules that `post-build.sh` adds, and what

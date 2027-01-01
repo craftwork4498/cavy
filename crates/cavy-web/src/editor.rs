@@ -86,6 +86,7 @@ impl Editable for Cv {
                 close_menus(None);
                 let mut letter = Letter::starter();
                 store.doc.with_untracked(|cv| {
+                    letter.look = cv.look.clone();
                     letter.own_details = cv.own_details;
                     letter.set_details(cv.details());
                 });
@@ -281,7 +282,7 @@ fn toolbar<D: Editable>(
         let doc = store.doc.get_untracked();
         spawn_local(async move {
             let mut fonts = vec![];
-            for name in project::FONTS {
+            for name in doc.look().fonts().into_iter().flat_map(|f| f.files()) {
                 match fetch(&format!("fonts/{name}")).await {
                     Ok(data) => fonts.push((name, data)),
                     Err(_) => {

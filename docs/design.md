@@ -95,7 +95,7 @@ the first download. GitHub Pages serves wasm with gzip but not brotli (checked
 worker after the form, showing progress, and caching it.
 
 The app as built, with fonts fetched separately, downloads (gzip): 0.4 MB for
-the form, 8.8 MB for the engine, and 2.5 MB of fonts before compression. In
+the form, 8.8 MB for the engine, and 2.8 MB of fonts before compression. In
 Firefox, served locally, the first preview appears about 2.5 seconds after
 choosing the example, with several tests running at once. `wasm-opt` made the
 spike slightly larger after gzip, so the engine doesn't use it. Real phones and
@@ -238,6 +238,32 @@ whole sections. `copy.rs` in `cavy-core` decides what to offer and where it goes
 Copies are separate, unless "Keep them in sync" is ticked. Copying is the default,
 because a link can quietly change a CV that has already been sent.
 
+### Design options
+
+`look` in a document holds its layout, font, text size, margins and colour. `look.rs` in
+`cavy-core` has the choices, and `cv.typ` takes them as arguments.
+
+- Only what differs from the usual design is saved, so old files look as they did, and files
+  that use none of it are unchanged. Values that this version doesn't know count as the usual
+  ones: a CV in the wrong font is better than one that won't open.
+- It belongs to the document, not to the person, as someone may want a plain CV for one job and
+  a coloured one for another. A new letter starts with the look of the CV it is for.
+- The three layouts differ only in the header and the section headings, and have the same text
+  in the same order, so software that reads CVs isn't affected. They are options in one `cv.typ`, not a file each, so
+  anyone with the zip can switch too. Side columns were left out, as that software can mix them up.
+- A colour too pale to read on white is darkened when printed, to a contrast of 4.5.
+- There are two fonts, one without serifs and one with, as more would look too alike to be a real
+  choice. Carlito is the usual one. It has the same widths as Calibri, so the PDF and the Word
+  file break lines in much the same places. Libertinus Serif is for more traditional jobs, and
+  comes with Typst. Both are under the Open Font License.
+- Carlito is always there, for letters that Libertinus doesn't have. The page fetches Libertinus
+  (1.2 MB) only when a document uses it. The command carries both.
+- Version 0.1 used Noto Sans at 10 pt. Carlito is smaller for its size, and at 10.5 pt the example
+  fills the same space.
+- The Word export follows the font (Calibri or Cambria), size, margins, colour and centring. It has no
+  band, which would need a table or a picture.
+- The choices don't rebuild the form, so the focus stays on them. Undo works as for any change.
+
 ### Linked items
 
 A linked job or dated item reads the same in every CV that has it. `links.rs` in
@@ -289,8 +315,8 @@ file. `docx.rs` in `cavy-core` writes it from the same data, without Typst.
 - It uses Word's own headings, lists and tab stops, and no tables or text boxes. That
   makes it easy to edit, and easy to read for software that sorts CVs. So skills
   are always a line per category, whatever columns the CV uses.
-- The font is Calibri, because Word files don't carry our fonts and nearly every
-  copy of Word has it. Others substitute Carlito, which has the same widths.
+- The font is Calibri in place of Carlito, because Word files don't carry our fonts and nearly
+  every copy of Word has it. Others substitute Carlito, which has the same widths.
 - Word calls a whole file damaged over one bad character, so characters XML can't
   hold are dropped, and links are percent-encoded.
 - There is no Word import. Cavy files are for coming back.

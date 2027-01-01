@@ -157,7 +157,10 @@ fn is_letter(d: &Document) -> bool {
 }
 
 fn new_letter(app: App) {
-    app.open_new(library::add("Cover letter", library::with_details(Letter::starter()).into_content()));
+    // To go with the CV they are working on.
+    let look = library::other_cvs("").into_iter().next().map(|o| o.cv.look).unwrap_or_default();
+    let letter = Letter { look, ..library::with_details(Letter::starter()) };
+    app.open_new(library::add("Cover letter", letter.into_content()));
 }
 
 fn row(app: App, dialog: RwSignal<Option<Dialog>>, item: Item) -> impl IntoView {
