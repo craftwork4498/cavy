@@ -18,6 +18,7 @@ A cavy is a guinea pig, and there is a CV hidden in the name.
   Linked jobs stay the same in each, while you choose which bullets to show.
 - **Cover letters.** They match your CV and start with prompts to replace. Cavy
   tells you if any are left.
+- **Your choice of design.** Three layouts, two fonts, and the text size, margins and colour.
 - **Save and reopen.** Save a document as a file, or back up everything at once.
 - **Share a CV with a link.** It is stored in the link itself, not on a server.
   Anyone who has the link can read it, unless you protect it with a password.
@@ -47,10 +48,6 @@ cargo binstall cavy  # or if you use cargo-binstall
 
 It takes a few minutes, because it compiles Typst. The
 [command's own README](crates/cavy-cli/README.md) has the other options.
-
-## Plans
-
-Spelling and grammar checking is planned after the first release.
 
 ## Development
 
