@@ -134,7 +134,11 @@ impl Engine {
         let text = |key: &str| get(key).as_string().unwrap_or_default();
         match text("type").as_str() {
             "progress" => self.status.set(Status::Loading(get("value").as_f64().unwrap_or(0.0))),
-            "ready" => self.status.set(Status::Ready),
+            "ready" => {
+                self.status.set(Status::Ready);
+                // Only now, so that it copies these files rather than downloading them again.
+                let _ = work_offline();
+            }
             "svg" if self.discard.get_value() => {
                 self.discard.set_value(false);
                 self.rendered();
@@ -197,6 +201,21 @@ fn url(path: &str) -> Option<String> {
 fn font_urls(fonts: &[Font]) -> JsValue {
     let files = fonts.iter().flat_map(|f| f.files());
     files.filter_map(|name| Some(JsValue::from(url(&format!("fonts/{name}"))?))).collect::<js_sys::Array>().into()
+}
+
+/// Keep a copy of the site, for use without a connection. See `sw.js`. Browsers don't
+/// allow it in some private windows, which is no loss.
+fn work_offline() -> Option<()> {
+    let meta = document().query_selector("meta[name=cavy-offline]").ok()??;
+    let script = meta.dyn_into::<HtmlMetaElement>().ok().map(|m| m.content()).filter(|s| !s.is_empty())?;
+    // Missing altogether on pages that aren't secure.
+    let navigator: JsValue = window().navigator().into();
+    js_sys::Reflect::get(&navigator, &"serviceWorker".into()).ok().filter(JsValue::is_object)?;
+    let registered = window().navigator().service_worker().register(&url(&script)?);
+    wasm_bindgen_futures::spawn_local(async move {
+        let _ = wasm_bindgen_futures::JsFuture::from(registered).await;
+    });
+    Some(())
 }
 
 /// Start `worker.js` with one of the wasm modules that `post-build.sh` adds, and what

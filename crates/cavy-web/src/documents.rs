@@ -74,7 +74,7 @@ pub fn documents(app: App) -> impl IntoView {
                     </section>
                     {details_card()}
                     <section class="about-storage">
-                        <p>"Your documents are saved only in this browser. Back them up to keep them safe, or to move to another device."</p>
+                        <p>"Your documents are saved only in this browser. Back them up to keep them safe, or to move to another device. After your first visit, Cavy also works without a connection."</p>
                         <div class="row">
                             <button type="button" class="subtle" on:click=|_| back_up()>"Back up everything"</button>
                             {theme_button()}

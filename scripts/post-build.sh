@@ -4,6 +4,7 @@
 #   speller-<hash>.wasm the spelling checker, loaded by worker.js when asked for
 #   share/index.html    the same app, for share links on a static host
 #   licences.html       the licences of what we include
+#   sw.js               keeps the site's files for use offline (released pages only)
 set -euo pipefail
 out=${TRUNK_STAGING_DIR:?run by trunk}
 
@@ -80,3 +81,34 @@ grep -q '<base href="../" />' "$out/share/index.html"
 	printf '</pre>\n</main>\n</body>\n</html>\n'
 } > "$out/licences.html"
 grep -q 'Carlito' "$out/licences.html"
+
+# Last, as it lists the finished files. Not while developing, where old copies would confuse.
+if [[ ${TRUNK_PROFILE:-} == release ]]; then
+	sed -i 's|name="cavy-offline" content=""|name="cavy-offline" content="sw.js"|' "$out/index.html" "$out/share/index.html"
+	node - "$out" sw.js <<-'JS'
+		const fs = require("fs");
+		const { join } = require("path");
+		const [out, template] = process.argv.slice(2);
+		const names = fs.readdirSync(out, { recursive: true, withFileTypes: true })
+			.filter((f) => f.isFile() && !f.name.startsWith(".") && f.name !== "sw.js" && !/^OFL.*txt$/.test(f.name))
+			.map((f) => join(f.parentPath, f.name).slice(out.length + 1).replaceAll("\\", "/"))
+			.sort();
+		const hash = require("crypto").createHash("sha256").update(fs.readFileSync(template));
+		for (const name of names) hash.update(name).update(fs.readFileSync(join(out, name)));
+		const extra = (name) => name.startsWith("speller-") || (name.startsWith("fonts/") && !name.includes("Carlito"));
+		const page = (name) => name.replace(/^index\.html$/, "./").replace(/\/index\.html$/, "/");
+		const values = {
+			VERSION: hash.digest("hex").slice(0, 16),
+			FILES: names.filter((n) => !extra(n)).map(page),
+			EXTRAS: names.filter(extra),
+		};
+		let script = fs.readFileSync(template, "utf8");
+		for (const [name, value] of Object.entries(values)) {
+			const line = new RegExp(`^const ${name} = .*?;`, "m");
+			if (!line.test(script)) throw new Error(`no ${name} in ${template}`);
+			script = script.replace(line, `const ${name} = ${JSON.stringify(value)};`);
+		}
+		fs.writeFileSync(join(out, "sw.js"), script);
+	JS
+	grep -q 'engine-.*Carlito-Regular' "$out/sw.js"
+fi

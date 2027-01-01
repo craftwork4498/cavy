@@ -10,6 +10,7 @@ watch = [
   "index.html",
   "style.css",
   "worker.js",
+  "sw.js",
   "assets",
   "../cavy-core",
   "../cavy-render",

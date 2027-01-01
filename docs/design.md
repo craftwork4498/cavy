@@ -403,6 +403,21 @@ endian), a salt (16), a nonce (12), then the data with its AES-GCM tag.
 **Autosave.** Every change is saved in `localStorage` straight away, with a
 visible "Clear my data" button for shared computers.
 
+## Offline
+
+`sw.js`, a service worker, keeps a copy of the site's files, so Cavy opens without a connection
+after the first visit. Documents are in the browser anyway, and never go through it.
+
+- It starts only once the engine has loaded. The browser then copies what it has just downloaded,
+  rather than downloading it twice.
+- Files with a hash in their name come from the copy. Everything else, including the page, comes
+  from the network if there is one. So a release is seen straight away, and a mistake in the
+  service worker can't trap people on an old version.
+- The checker and the other font are kept once they have been used.
+- `scripts/post-build.sh` lists the files in it, so each release has a new copy beside the old one. The old one
+  goes when no tab is using it. The engine is copied across if it hasn't changed.
+- `mise run web` has none, as old copies would confuse.
+
 ## Command line
 
 `cavy build` turns saved Cavy files into PDF, Word or a Typst zip, with the same code as the

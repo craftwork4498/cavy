@@ -106,7 +106,8 @@ template.
 
 - [x] Design options: font, text size, margins, accent colour
 - [x] More templates: two more layouts
-- [ ] Offline use (service worker)
+- [x] Offline use (service worker)
+- [ ] Make it installable as an app, which needs a manifest and PNG icons
 - [x] JSON Resume import and export
 - [x] Writing hints, such as very long bullets or a CV over two pages
 - [ ] Interface translations, and month names in other languages

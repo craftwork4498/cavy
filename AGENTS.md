@@ -27,7 +27,7 @@ It shows the latest release, not `main`. Version 1 of the file and link formats 
 | `crates/cavy-cli` | The `cavy` command, which is also its crate's name. `config.rs` reads `cavy.toml`. Its README is what crates.io shows |
 | `crates/cavy-web` | The Leptos app. `app.rs` is the frame and address handling, `documents.rs` the list, `library.rs` storage; `crypto.rs` link passwords; `store.rs` holds the open document, undo and autosave; `editor.rs` the screen around it; `form.rs` and `letter.rs` the forms, built from `fields.rs`; `look.rs` the design card; `spelling.rs` the spelling dialog; `follow.rs` links the form and the preview |
 | `crates/cavy-core/template/` | The designs (`cv.typ`, `letter.typ`), fonts, and the other files that go in the zip |
-| `scripts/post-build.sh` | Run by trunk: builds the engine and the spelling checker, and adds `/share/` |
+| `scripts/post-build.sh` | Run by trunk: builds the engine and the spelling checker, and adds `/share/` and the list of files in `sw.js`, which makes the site work offline |
 | `licences/` | Licences that libraries leave out, and what to do when the check fails. `scripts/licences.mjs` writes the full list |
 | `e2e/` | Browser tests with Playwright |
 
@@ -106,6 +106,8 @@ Add new checks as mise tasks or hooks, so they run the same way locally.
   new link version instead.
 - **The released page has a Content Security Policy** (`scripts/post-build.sh`), but
   `mise run web` doesn't. Test new scripts, styles or requests in a release build.
+- **Only release builds have the service worker.** The browser tests block it, except the one about
+  working offline.
 - **Field ids are shared.** `typst.rs` in `cavy-core` names fields by their id in the
   form, such as `s0-e1-title`. Change both together, and pass text to the design with
   `content`, not `string`, or clicks on it won't find its field.

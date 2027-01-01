@@ -23,7 +23,7 @@ mkdirSync(shots, { recursive: true });
 const types = { html: "text/html", js: "text/javascript", wasm: "application/wasm", css: "text/css", svg: "image/svg+xml", ttf: "font/ttf" };
 const requests = [];
 let cutShort = false;
-const server = createServer((req, res) => {
+const handler = (req, res) => {
   requests.push(req.url);
   let path = new URL(req.url, "http://x").pathname;
   if (path.endsWith("/")) path += "index.html";
@@ -36,7 +36,8 @@ const server = createServer((req, res) => {
     return res.write(readFileSync(file).subarray(0, 5e6), () => res.destroy());
   }
   createReadStream(file).pipe(res);
-});
+};
+const server = createServer(handler);
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const site = `http://127.0.0.1:${server.address().port}/cavy/`;
 
@@ -52,7 +53,7 @@ let failed = 0;
 const opened = new AsyncLocalStorage();
 
 async function open(options = {}, url = site) {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: "dark", acceptDownloads: true, ...options });
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: "dark", acceptDownloads: true, serviceWorkers: "block", ...options });
   opened.getStore().push(context);
   const page = await context.newPage();
   // Generous, as the tests share the processor and CI machines are slow.
@@ -899,6 +900,69 @@ const tests = {
     assert.deepEqual(blocked, [undefined, "connect-src", "img-src", "script-src-elem"]);
     // Those were on purpose.
     expected.push(/Content.Security.Policy|Refused to|blocked/i);
+  },
+
+  async "works offline after the first visit"() {
+    // A server of its own, to turn off.
+    let down = false;
+    let newer = false;
+    const asked = [];
+    const own = createServer((req, res) => {
+      if (down) return res.destroy();
+      asked.push(req.url);
+      if (newer && req.url.endsWith("/sw.js")) {
+        const script = readFileSync(join(dist, "sw.js"), "utf8").replace(/^const VERSION = .*/m, 'const VERSION = "newer";');
+        return res.writeHead(200, { "Content-Type": "text/javascript" }).end(script);
+      }
+      handler(req, res);
+    });
+    await new Promise((done) => own.listen(0, "127.0.0.1", done));
+    const address = `http://127.0.0.1:${own.address().port}/cavy/`;
+    const before = problems.length;
+    try {
+      const page = await open({ serviceWorkers: "allow" }, address);
+      await choose(page, "Start from the example");
+      await rendered(page);
+      await page.locator("#name").fill("Ada Offline");
+      const link = await page.evaluate(() => navigator.serviceWorker.ready.then(() => location.href));
+      // Nobody has asked for these.
+      assert.ok(!asked.some((r) => /speller-|Libertinus/.test(r)));
+      down = true;
+      await page.reload();
+      await rendered(page);
+      assert.equal(await page.locator("#name").inputValue(), "Ada Offline");
+      assert.match(await pdfText(page), /Ada Offline/);
+      // A share link is another page.
+      await page.goto(address + "share/#1.broken");
+      await page.getByText("This CV can't be opened").waitFor();
+      // What was never used isn't there, and says so.
+      await page.goto(link);
+      await page.locator("#look").click();
+      await page.locator("#look-font").selectOption("libertinus-serif");
+      await page.getByText("the font couldn't be downloaded").waitFor();
+      down = false;
+      await page.locator("#name").fill("Ada Online");
+      await page.waitForFunction(() => !document.querySelector(".preview .problem"));
+      // A release replaces the old copy, without downloading the engine again.
+      down = false;
+      newer = true;
+      asked.length = 0;
+      const copies = (test) => page.waitForFunction(async (test) => new RegExp(test).test((await caches.keys()).sort().join()), test);
+      await page.reload();
+      await copies("cavy-files-newer");
+      await page.goto("about:blank");
+      await page.goto(link);
+      await copies("^cavy-files-newer$");
+      assert.ok(!asked.some((r) => r.includes("/engine-")), "downloaded the engine again");
+      down = true;
+      await page.reload();
+      await rendered(page);
+    } finally {
+      // Losing the connection was on purpose, and so was leaving pages that were still loading.
+      problems.splice(before, problems.length, ...problems.slice(before).filter((p) => !/Failed to|cannot load|network|ERR_|load failed|operation was aborted/i.test(p)));
+      own.closeAllConnections();
+      own.close();
+    }
   },
 
   async "the page and the form follow each other"() {
